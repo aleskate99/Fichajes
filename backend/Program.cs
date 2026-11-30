@@ -7,9 +7,25 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
-var builder = WebApplication.CreateBuilder(args);
+var localFrontendPath = Path.GetFullPath(Path.Combine(
+    AppContext.BaseDirectory,
+    "..",
+    "..",
+    "..",
+    "..",
+    "frontend",
+    "dist",
+    "fichappjes",
+    "browser"));
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    WebRootPath = Directory.Exists(localFrontendPath) ? localFrontendPath : null
+});
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
+
+var serveLocalFrontend = builder.Environment.IsDevelopment() && Directory.Exists(localFrontendPath);
 
 var databaseProvider = builder.Configuration["DATABASE_PROVIDER"]?.Trim().ToLowerInvariant() ?? "sqlite";
 if (databaseProvider == "postgres")
@@ -95,6 +111,11 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
+if (serveLocalFrontend)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -372,6 +393,9 @@ attendance.MapPost("/break-end", async (ClaimsPrincipal principal, AppDbContext 
     await database.SaveChangesAsync();
     return Results.Ok(await ToResponseAsync(record, database));
 }).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
+
+if (serveLocalFrontend)
+    app.MapFallbackToFile("index.html");
 
 app.Run();
 
