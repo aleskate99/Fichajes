@@ -1,8 +1,7 @@
-<main class="page-shell admin-shell">
+﻿<main class="page-shell admin-shell">
   <header class="topbar">
     <a class="brand" routerLink="/" aria-label="Reco Duero, inicio">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M5 27h26M8 23l10-14 10 14M12 23h12M15 19h6M18 9v14" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/><path d="M4 31h28" stroke="currentColor" stroke-width="1.5" opacity=".6"/></svg></span>
-      <span class="brand-wordmark"><strong>RECO</strong><span>DUERO</span></span>
+      <img class="brand-logo" src="/reco-duero-logo.jpg" alt="Reco Duero Construcciones" />
     </a>
     <div class="admin-nav"><span>ADMINISTRACIÓN · ZAMORA</span><a class="nav-link" routerLink="/">Mi jornada</a><button type="button" class="text-button" (click)="logout()">Cerrar sesión</button></div>
   </header>
@@ -32,32 +31,41 @@
             <span class="list-marker" [class.marker-inactive]="!worksite.isActive"></span>
             <span class="list-main"><strong>{{ worksite.name }}</strong><small>{{ worksite.location || 'Ubicación sin especificar' }}</small></span>
             <span class="list-status" [class.is-inactive]="!worksite.isActive">{{ worksite.isActive ? 'Activa' : 'Archivada' }}</span>
-            <button type="button" class="row-action" (click)="toggleWorksite(worksite)" [disabled]="busy()">{{ worksite.isActive ? 'Archivar' : 'Activar' }}</button>
+            <div class="worksite-actions">
+              <button type="button" class="row-action" (click)="toggleWorksite(worksite)" [disabled]="busy()">{{ worksite.isActive ? 'Archivar' : 'Activar' }}</button>
+              <button type="button" class="row-action row-delete" (click)="deleteWorksite(worksite)" [disabled]="busy()" [attr.aria-label]="'Eliminar obra ' + worksite.name">Eliminar</button>
+            </div>
           </li>
         } @empty { <li class="admin-empty">Todavía no hay obras. Añade una para que aparezca en el fichaje.</li> }
       </ul>
     </article>
 
-    <article class="admin-card">
-      <div class="admin-card-heading"><div><p class="eyebrow">PERSONAL</p><h2>Trabajadores</h2></div><span class="count-badge">{{ workers().length }}</span></div>
+    <article class="admin-card worker-card">
+      <div class="admin-card-heading worker-card-heading"><div><p class="eyebrow">EQUIPO RECO DUERO</p><h2>Trabajadores</h2><p class="section-description">Gestiona las cuentas y permisos de acceso del equipo.</p></div><span class="count-badge">{{ workers().length }}</span></div>
+      <div class="worker-stats" aria-label="Resumen del equipo">
+        <div class="worker-stat"><span class="stat-icon" aria-hidden="true">●</span><span><strong>{{ activeWorkers() }}</strong><small>Accesos activos</small></span></div>
+        <div class="worker-stat"><span class="stat-icon stat-icon-muted" aria-hidden="true">◌</span><span><strong>{{ workers().length - activeWorkers() }}</strong><small>Desactivados</small></span></div>
+      </div>
+      <div class="worker-create-heading"><span class="create-symbol" aria-hidden="true">+</span><div><strong>Alta de trabajador</strong><small>Prepara sus datos de acceso iniciales.</small></div></div>
       <form class="admin-form worker-form" #workerForm="ngForm" (ngSubmit)="createWorker(workerForm)">
         <label for="worker-name">Nombre y apellidos</label>
         <input id="worker-name" name="fullName" ngModel required maxlength="160" autocomplete="name" placeholder="Nombre del trabajador" />
         <label for="worker-email">Correo de acceso</label>
         <input id="worker-email" name="email" ngModel required type="email" autocomplete="email" placeholder="trabajador@empresa.es" />
-        <label for="worker-password">Contraseña inicial <span>(mínimo 10 caracteres, mayúscula, número y símbolo)</span></label>
+        <label for="worker-password">Contraseña inicial <span>(mín. 10 caracteres, mayúscula, número y símbolo)</span></label>
         <input id="worker-password" name="password" ngModel required minlength="10" type="password" autocomplete="new-password" placeholder="Contraseña segura" />
-        <button class="button button-primary" type="submit" [disabled]="workerForm.invalid || busy()">Crear acceso <span aria-hidden="true">+</span></button>
+        <button class="button button-primary" type="submit" [disabled]="workerForm.invalid || busy()">Crear cuenta de trabajador <span aria-hidden="true">→</span></button>
       </form>
-      <ul class="admin-list">
-        @for (worker of workers(); track worker.id) {
+      <div class="worker-directory-heading"><div><strong>Directorio del equipo</strong><span>{{ workers().length }} {{ workers().length === 1 ? 'persona' : 'personas' }}</span></div><label class="worker-search"><span aria-hidden="true">⌕</span><input type="search" [value]="workerSearch()" (input)="workerSearch.set($any($event.target).value)" placeholder="Buscar persona" aria-label="Buscar trabajador por nombre o correo" /></label></div>
+      <ul class="admin-list worker-list">
+        @for (worker of filteredWorkers(); track worker.id) {
           <li>
-            <span class="avatar-mark">{{ worker.fullName.charAt(0).toUpperCase() }}</span>
+            <span class="avatar-mark" [class.avatar-inactive]="!worker.isActive">{{ worker.fullName.charAt(0).toUpperCase() }}</span>
             <span class="list-main"><strong>{{ worker.fullName }}</strong><small>{{ worker.email }}</small></span>
-            <span class="list-status" [class.is-inactive]="!worker.isActive">{{ worker.isActive ? 'Activo' : 'Desactivado' }}</span>
+            <span class="worker-role">TRABAJADOR</span><span class="list-status" [class.is-inactive]="!worker.isActive">{{ worker.isActive ? 'Activo' : 'Desactivado' }}</span>
             <button type="button" class="row-action" (click)="toggleWorker(worker)" [disabled]="busy()">{{ worker.isActive ? 'Desactivar' : 'Activar' }}</button>
           </li>
-        } @empty { <li class="admin-empty">Aún no hay trabajadores creados.</li> }
+        } @empty { <li class="admin-empty">{{ workerSearch() ? 'No hay trabajadores que coincidan con la búsqueda.' : 'Aún no hay trabajadores creados.' }}</li> }
       </ul>
     </article>
   </section>

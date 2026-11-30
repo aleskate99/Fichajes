@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
@@ -19,6 +19,14 @@ export class AdminComponent {
   private readonly router = inject(Router);
   readonly worksites = signal<Worksite[]>([]);
   readonly workers = signal<WorkerAccount[]>([]);
+  readonly workerSearch = signal('');
+  readonly activeWorkers = computed(() => this.workers().filter((worker) => worker.isActive).length);
+  readonly filteredWorkers = computed(() => {
+    const query = this.workerSearch().trim().toLocaleLowerCase('es');
+    return this.workers().filter((worker) =>
+      `${worker.fullName} ${worker.email}`.toLocaleLowerCase('es').includes(query),
+    );
+  });
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
@@ -62,6 +70,17 @@ export class AdminComponent {
     this.run(() => this.admin.updateWorksite(worksite.id, { isActive: !worksite.isActive }), (updated) => {
       this.worksites.update((items) => items.map((item) => item.id === updated.id ? updated : item));
       return updated.isActive ? `Obra «${updated.name}» activada.` : `Obra «${updated.name}» archivada.`;
+    });
+  }
+
+  deleteWorksite(worksite: Worksite): void {
+    const confirmed = window.confirm(
+      `¿Eliminar la obra «${worksite.name}»? Esta acción no se puede deshacer.`,
+    );
+    if (!confirmed || this.busy()) return;
+    this.run(() => this.admin.deleteWorksite(worksite.id), () => {
+      this.worksites.update((items) => items.filter((item) => item.id !== worksite.id));
+      return `Obra «${worksite.name}» eliminada.`;
     });
   }
 

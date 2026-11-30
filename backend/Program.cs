@@ -222,6 +222,18 @@ admin.MapPut("/worksites/{id:int}", async (int id, WorksiteUpdateRequest request
     return Results.Ok(new WorksiteResponse(worksite.Id, worksite.Name, worksite.Location, worksite.IsActive));
 });
 
+admin.MapDelete("/worksites/{id:int}", async (int id, AppDbContext database) =>
+{
+    var worksite = await database.Worksites.FindAsync(id);
+    if (worksite is null) return Results.NotFound(new { message = "No se encontró la obra." });
+    if (await database.AttendanceRecords.AnyAsync(record => record.WorksiteId == id))
+        return Results.Conflict(new { message = "Esta obra ya tiene fichajes asociados y no se puede eliminar. Puedes archivarla para que deje de aparecer en los nuevos fichajes." });
+
+    database.Worksites.Remove(worksite);
+    await database.SaveChangesAsync();
+    return Results.NoContent();
+});
+
 admin.MapGet("/workers", async (UserManager<ApplicationUser> users) =>
 {
     var workers = await users.Users.AsNoTracking().OrderBy(user => user.FullName).ToListAsync();

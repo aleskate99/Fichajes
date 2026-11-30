@@ -53,3 +53,49 @@ h1 { margin: 0; color: var(--ink); font-size: clamp(32px, 4.2vw, 44px); font-wei
 .admin-shell { padding-bottom: 1px; }.admin-nav > span { color: #89908e; font-size: 9px; font-weight: 750; letter-spacing: 1px; }.admin-welcome { padding-bottom: 26px; }.admin-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 19px; align-items: start; }.admin-card { border: 1px solid var(--line); border-radius: 11px; background: var(--card); padding: 22px; }.admin-card-heading { display: flex; align-items: center; justify-content: space-between; padding-bottom: 18px; border-bottom: 1px solid #eeece6; }.admin-card-heading .eyebrow { margin-bottom: 6px; }.count-badge { min-width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #eee8dd; color: #59656b; font-size: 11px; font-weight: 750; }.admin-form { display: grid; gap: 7px; padding: 17px 0 19px; border-bottom: 1px solid #eeece6; }.admin-form label span { color: #929895; font-weight: 450; }.admin-form .button { margin-top: 6px; }.worker-form { gap: 6px; }.admin-list { display: grid; margin: 0; padding: 0; list-style: none; }.admin-list li { min-height: 57px; display: flex; align-items: center; gap: 9px; border-bottom: 1px solid #f0eee9; padding: 9px 0; }.admin-list li:last-child { border-bottom: 0; }.list-marker { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: var(--orange); }.marker-inactive { background: #a9b0ad; }.list-main { min-width: 0; display: grid; flex: 1; gap: 3px; }.list-main strong { overflow: hidden; color: #3f4b51; font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }.list-main small { overflow: hidden; color: #969b98; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }.list-status { border-radius: 20px; background: #edf4e5; padding: 4px 7px; color: #56722e; font-size: 8px; font-weight: 750; }.list-status.is-inactive { background: #f0efec; color: #858b88; }.row-action { border: 0; background: transparent; padding: 6px 0 6px 5px; color: #8c4c32; font-size: 9px; font-weight: 700; cursor: pointer; }.row-action:disabled { opacity: .5; cursor: wait; }.avatar-mark { width: 27px; height: 27px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: #f3a074; font-size: 11px; font-weight: 750; }.admin-empty { min-height: 75px; justify-content: center; color: #8b9290; font-size: 10px; text-align: center; }.admin-notice { margin: 0 0 16px; background: #edf5e6; color: #49622e; }
 @media (max-width: 760px) { .admin-grid { grid-template-columns: 1fr; }.user-nav, .admin-nav { gap: 10px; }.workspace-label { font-size: 9px; } }
 @media (max-width: 480px) { .auth-card { padding: 28px 22px 24px; }.admin-card { padding: 17px 14px; }.admin-list li { gap: 6px; }.list-status { display: none; }.row-action { font-size: 8px; }.admin-nav > span { display: none; }.user-nav { gap: 12px; }.user-nav .workspace-label { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+
+/* Official Reco Duero logo and focused team management styles */
+.brand { min-width: 0; }
+.brand-logo { display: block; width: 132px; height: auto; max-height: 76px; object-fit: contain; mix-blend-mode: multiply; }
+.auth-brand .brand-logo { width: 190px; max-height: 113px; }
+.worker-card { overflow: hidden; }
+.worker-card-heading { align-items: flex-start; }
+.section-description { margin: 7px 0 0; color: var(--ink-soft); font-size: 11px; line-height: 1.5; }
+.worker-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px 0 4px; }
+.worker-stat { display: flex; align-items: center; gap: 10px; min-height: 62px; border: 1px solid #eeece6; border-radius: 8px; background: #fbfaf6; padding: 10px 12px; }
+.stat-icon { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 50%; background: #edf4e5; color: #63823a; font-size: 11px; }
+.stat-icon-muted { background: #f0efec; color: #909793; }
+.worker-stat > span:last-child { display: grid; gap: 2px; }
+.worker-stat strong { color: var(--ink); font-size: 17px; line-height: 1; }
+.worker-stat small { color: var(--ink-soft); font-size: 9px; }
+.worker-create-heading { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; }
+.create-symbol { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; background: #fff0e8; color: var(--orange-deep); font-size: 21px; }
+.worker-create-heading div { display: grid; gap: 2px; }
+.worker-create-heading strong { color: var(--ink); font-size: 11px; }
+.worker-create-heading small { color: var(--ink-soft); font-size: 9px; }
+.worker-form { padding-top: 11px; }
+.worker-form .button-primary { margin-top: 8px; }
+.worker-directory-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 15px 0 8px; }
+.worker-directory-heading > div { display: grid; gap: 3px; }
+.worker-directory-heading > div strong { color: var(--ink); font-size: 11px; }
+.worker-directory-heading > div span { color: #89908e; font-size: 9px; }
+.worker-search { display: flex; align-items: center; gap: 5px; width: min(52%, 190px); border: 1px solid #e4e0d8; border-radius: 5px; background: #fffefa; padding: 0 8px; color: #929895; }
+.worker-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; padding: 8px 0; color: var(--ink); font: inherit; font-size: 10px; }
+.worker-search:focus-within { border-color: var(--orange); box-shadow: 0 0 0 3px rgb(239 107 53 / 10%); }
+.worker-list li { gap: 8px; }
+.worker-list .list-main strong { font-size: 10px; }
+.worker-role { border: 1px solid #e9e2d5; border-radius: 20px; padding: 4px 6px; color: #77766f; font-size: 7px; font-weight: 800; letter-spacing: .45px; white-space: nowrap; }
+.avatar-inactive { background: #e7e5df; color: #7f8581; }
+.worksite-actions { display: flex; align-items: center; gap: 7px; }
+.row-delete { color: #ad4539; }
+.row-delete:hover:not(:disabled) { color: #7f2821; text-decoration: underline; }
+@media (max-width: 760px) {
+  .brand-logo { width: 116px; }
+  .worker-list li { flex-wrap: wrap; }
+}
+@media (max-width: 480px) {
+  .brand-logo { width: 100px; }
+  .worker-role { display: none; }
+  .worker-directory-heading { align-items: flex-start; flex-direction: column; }
+  .worker-search { width: 100%; }
+}

@@ -27,6 +27,10 @@ export class AdminService {
     return this.http.put<Worksite>(`/api/admin/worksites/${id}`, values);
   }
 
+  deleteWorksite(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/admin/worksites/${id}`);
+  }
+
   getWorkers(): Observable<WorkerAccount[]> {
     return this.http.get<WorkerAccount[]>('/api/admin/workers');
   }
