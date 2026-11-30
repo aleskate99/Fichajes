@@ -2,6 +2,7 @@ import { AttendanceRecord } from './attendance.service';
 
 const headers = [
   'Empleado',
+  'Obra / centro',
   'Entrada',
   'Salida',
   'Pausa total',
@@ -23,6 +24,7 @@ export function buildAttendanceCsv(records: AttendanceRecord[], now = new Date()
 
     return [
       spreadsheetSafe(record.employeeName),
+      spreadsheetSafe(record.siteName || 'Sin obra'),
       formatDateTime(record.clockIn),
       formatDateTime(record.clockOut),
       formatDuration(breakSeconds),

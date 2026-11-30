@@ -28,7 +28,7 @@ app.MapGet("/api/attendance", (string employeeName) =>
             .ToArray());
 });
 
-app.MapPost("/api/attendance/clock-in", (ClockRequest request) =>
+app.MapPost("/api/attendance/clock-in", (ClockInRequest request) =>
 {
     var name = request.EmployeeName.Trim();
     if (string.IsNullOrWhiteSpace(name))
@@ -39,7 +39,8 @@ app.MapPost("/api/attendance/clock-in", (ClockRequest request) =>
         if (records.Any(record => record.EmployeeName.Equals(name, StringComparison.OrdinalIgnoreCase) && record.ClockOut is null))
             return Results.Conflict(new { message = "Ya tienes una jornada abierta." });
 
-        var record = new AttendanceRecord(Guid.NewGuid(), name, DateTimeOffset.Now, null, null, 0);
+        var siteName = string.IsNullOrWhiteSpace(request.SiteName) ? "Sin obra" : request.SiteName.Trim();
+        var record = new AttendanceRecord(Guid.NewGuid(), name, siteName, DateTimeOffset.Now, null, null, 0);
         records.Add(record);
         return Results.Created($"/api/attendance/{record.Id}", record);
     }
@@ -117,9 +118,11 @@ IResult UpdateOpenRecord(ClockRequest request, Func<AttendanceRecord, DateTimeOf
 app.Run();
 
 record ClockRequest(string EmployeeName);
+record ClockInRequest(string EmployeeName, string? SiteName);
 record AttendanceRecord(
     Guid Id,
     string EmployeeName,
+    string SiteName,
     DateTimeOffset ClockIn,
     DateTimeOffset? ClockOut,
     DateTimeOffset? BreakStartedAt,

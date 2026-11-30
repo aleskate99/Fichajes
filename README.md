@@ -28,16 +28,16 @@ npm.cmd start
 
 Abre `http://localhost:4200`. El servidor Angular reenvía `/api` a la API local. En PowerShell se usa `npm.cmd` para evitar el bloqueo local de scripts `npm.ps1`.
 
-Escribe el nombre del empleado, registra la entrada y usa los controles para iniciar o terminar una pausa. El contador muestra el tiempo efectivo trabajado y el resumen acumula el tiempo de trabajo y descanso del día. La salida cierra automáticamente una pausa que siga abierta. El historial se carga desde la API.
+Escribe el nombre del empleado y, opcionalmente, el nombre de la obra o centro de trabajo. Registra la entrada y usa los controles para iniciar o terminar una pausa. El contador muestra el tiempo efectivo trabajado y el resumen acumula el tiempo de trabajo y descanso del día. La salida cierra automáticamente una pausa que siga abierta. El historial se carga desde la API.
 
-El botón **Descargar CSV** exporta todo el historial cargado del empleado con entradas, salidas, descansos y tiempo efectivo, listo para abrir en una hoja de cálculo.
+El botón **Descargar CSV** exporta todo el historial cargado del empleado con obra, entradas, salidas, descansos y tiempo efectivo, listo para abrir en una hoja de cálculo.
 
 Los registros se conservan en memoria y se pierden al reiniciar el backend; aún no hay autenticación ni base de datos.
 
 ## API de asistencia
 
 - `GET /api/attendance?employeeName=...`: historial del empleado.
-- `POST /api/attendance/clock-in`: iniciar jornada.
+- `POST /api/attendance/clock-in`: iniciar jornada; acepta `employeeName` y `siteName` opcional.
 - `POST /api/attendance/break-start`: iniciar pausa.
 - `POST /api/attendance/break-end`: reanudar jornada.
 - `POST /api/attendance/clock-out`: terminar jornada.

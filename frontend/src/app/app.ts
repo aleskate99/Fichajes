@@ -16,6 +16,7 @@ import { AttendanceRecord, AttendanceService } from './attendance.service';
 export class App {
   private readonly attendance = inject(AttendanceService);
   readonly employeeName = signal(localStorage.getItem('fichappjes.employeeName') ?? '');
+  readonly siteName = signal(localStorage.getItem('fichappjes.siteName') ?? '');
   readonly records = signal<AttendanceRecord[]>([]);
   readonly busy = signal(false);
   readonly error = signal('');
@@ -54,6 +55,12 @@ export class App {
     this.loadRecords();
   }
 
+  saveSiteName(name: string): void {
+    const cleanName = name.trim();
+    this.siteName.set(cleanName);
+    localStorage.setItem('fichappjes.siteName', cleanName);
+  }
+
   loadRecords(): void {
     const name = this.employeeName();
     if (!name) {
@@ -68,7 +75,7 @@ export class App {
   }
 
   clockIn(): void {
-    this.submit(() => this.attendance.clockIn(this.employeeName()));
+    this.submit(() => this.attendance.clockIn(this.employeeName(), this.siteName()));
   }
 
   clockOut(): void {

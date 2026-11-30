@@ -5,6 +5,7 @@ import { Observable } from 'rxjs';
 export interface AttendanceRecord {
   id: string;
   employeeName: string;
+  siteName: string;
   clockIn: string;
   clockOut: string | null;
   breakStartedAt: string | null;
@@ -21,8 +22,8 @@ export class AttendanceService {
     });
   }
 
-  clockIn(employeeName: string): Observable<AttendanceRecord> {
-    return this.http.post<AttendanceRecord>('/api/attendance/clock-in', { employeeName });
+  clockIn(employeeName: string, siteName: string): Observable<AttendanceRecord> {
+    return this.http.post<AttendanceRecord>('/api/attendance/clock-in', { employeeName, siteName });
   }
 
   clockOut(employeeName: string): Observable<AttendanceRecord> {

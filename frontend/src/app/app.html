@@ -45,6 +45,11 @@
         <input #nameInput id="employee-name" [value]="employeeName()" (change)="saveName(nameInput.value)" placeholder="Escribe tu nombre" autocomplete="name" />
       </div>
 
+      <div class="employee-field">
+        <label for="site-name">Obra / centro de trabajo</label>
+        <input #siteInput id="site-name" [value]="siteName()" (change)="saveSiteName(siteInput.value)" placeholder="Nombre de la obra (opcional)" autocomplete="organization-title" />
+      </div>
+
       @if (error()) {
         <p class="error-message" role="alert">{{ error() }}</p>
       }
@@ -89,7 +94,7 @@
             @for (record of records().slice(0, 5); track record.id) {
               <li>
                 <span class="record-indicator" [class.record-closed]="!!record.clockOut"></span>
-                <span class="record-copy"><strong>{{ record.clockIn | date: 'd MMM, HH:mm' }}</strong><small>{{ record.clockOut ? 'Jornada completada' : record.breakStartedAt ? 'En pausa' : 'Jornada en curso' }}</small></span>
+                <span class="record-copy"><strong>{{ record.clockIn | date: 'd MMM, HH:mm' }}</strong><small>{{ record.siteName || 'Sin obra' }} · {{ record.clockOut ? 'Completada' : record.breakStartedAt ? 'En pausa' : 'En curso' }}</small></span>
                 <span class="record-duration">{{ formatDuration(record.breakDurationSeconds) }} pausa</span>
               </li>
             }
