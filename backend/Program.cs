@@ -1,129 +1,410 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+
 var builder = WebApplication.CreateBuilder(args);
+
+var databaseProvider = builder.Configuration["DATABASE_PROVIDER"]?.Trim().ToLowerInvariant() ?? "sqlite";
+if (databaseProvider == "postgres")
+{
+    var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+    if (string.IsNullOrWhiteSpace(connectionString))
+        throw new InvalidOperationException("Configura ConnectionStrings__DefaultConnection para PostgreSQL.");
+
+    builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(
+        connectionString,
+        postgres => postgres.EnableRetryOnFailure()));
+}
+else if (databaseProvider == "sqlite")
+{
+    var configuredPath = builder.Configuration["SQLITE_DATABASE_PATH"];
+    var databasePath = string.IsNullOrWhiteSpace(configuredPath)
+        ? Path.Combine(builder.Environment.ContentRootPath, "data", "fichappjes.db")
+        : Path.GetFullPath(configuredPath);
+    var dataDirectory = Path.GetDirectoryName(databasePath)!;
+    Directory.CreateDirectory(dataDirectory);
+    builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite($"Data Source={databasePath}"));
+}
+else
+{
+    throw new InvalidOperationException("DATABASE_PROVIDER solo puede ser 'sqlite' o 'postgres'.");
+}
+
+var signingKey = builder.Configuration["AUTH_SIGNING_KEY"];
+if (string.IsNullOrWhiteSpace(signingKey))
+{
+    if (!builder.Environment.IsDevelopment())
+        throw new InvalidOperationException("Configura AUTH_SIGNING_KEY en el entorno de producción.");
+
+    signingKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+}
+
+if (Encoding.UTF8.GetByteCount(signingKey) < 32)
+    throw new InvalidOperationException("AUTH_SIGNING_KEY debe tener al menos 32 bytes.");
+
+builder.Services.AddSingleton(new TokenService(signingKey));
+builder.Services
+    .AddIdentityCore<ApplicationUser>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+        options.Password.RequiredLength = 10;
+        options.Password.RequireDigit = true;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireUppercase = true;
+        options.Password.RequireNonAlphanumeric = true;
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    })
+    .AddRoles<IdentityRole>()
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddSignInManager();
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = TokenService.Issuer,
+            ValidateAudience = true,
+            ValidAudience = TokenService.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            NameClaimType = "name",
+            RoleClaimType = "role"
+        };
+    });
+builder.Services.AddAuthorization();
 
 var allowedOrigins = builder.Configuration["CORS_ORIGINS"]?
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
     ?? ["http://localhost:4200"];
-
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 
-var records = new List<AttendanceRecord>();
-var gate = new object();
+await DatabaseInitializer.InitializeAsync(app);
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
-app.MapGet("/api/attendance", (string employeeName) =>
+var auth = app.MapGroup("/api/auth");
+auth.MapPost("/login", async (
+    LoginRequest request,
+    UserManager<ApplicationUser> users,
+    SignInManager<ApplicationUser> signInManager,
+    TokenService tokens) =>
 {
-    var name = employeeName.Trim();
-    if (string.IsNullOrWhiteSpace(name))
-        return Results.BadRequest(new { message = "El nombre es obligatorio." });
+    var email = request.Email?.Trim();
+    if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(request.Password))
+        return Results.BadRequest(new { message = "Introduce correo y contraseña." });
 
-    lock (gate)
-        return Results.Ok(records
-            .Where(record => record.EmployeeName.Equals(name, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(record => record.ClockIn)
-            .ToArray());
-});
+    var user = await users.FindByEmailAsync(email);
+    if (user is null || !user.IsActive)
+        return Results.Unauthorized();
 
-app.MapPost("/api/attendance/clock-in", (ClockInRequest request) =>
-{
-    var name = request.EmployeeName.Trim();
-    if (string.IsNullOrWhiteSpace(name))
-        return Results.BadRequest(new { message = "El nombre es obligatorio." });
+    var passwordValid = await signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+    if (!passwordValid.Succeeded)
+        return Results.Unauthorized();
 
-    lock (gate)
+    var roles = await users.GetRolesAsync(user);
+    var token = tokens.CreateToken(user, roles);
+    return Results.Ok(new
     {
-        if (records.Any(record => record.EmployeeName.Equals(name, StringComparison.OrdinalIgnoreCase) && record.ClockOut is null))
-            return Results.Conflict(new { message = "Ya tienes una jornada abierta." });
-
-        var siteName = string.IsNullOrWhiteSpace(request.SiteName) ? "Sin obra" : request.SiteName.Trim();
-        var record = new AttendanceRecord(Guid.NewGuid(), name, siteName, DateTimeOffset.Now, null, null, 0);
-        records.Add(record);
-        return Results.Created($"/api/attendance/{record.Id}", record);
-    }
+        accessToken = token,
+        expiresAtUtc = DateTime.UtcNow.Add(TokenService.Lifetime),
+        user = new { id = user.Id, name = user.FullName, email = user.Email, roles }
+    });
 });
 
-app.MapPost("/api/attendance/clock-out", (ClockRequest request) =>
+auth.MapGet("/me", (ClaimsPrincipal principal) => Results.Ok(new
 {
-    var name = request.EmployeeName.Trim();
-    if (string.IsNullOrWhiteSpace(name))
-        return Results.BadRequest(new { message = "El nombre es obligatorio." });
+    id = principal.FindFirstValue("sub"),
+    name = principal.FindFirstValue("name"),
+    email = principal.FindFirstValue("email"),
+    roles = principal.FindAll("role").Select(claim => claim.Value).ToArray()
+})).RequireAuthorization();
 
-    lock (gate)
+var worksites = app.MapGroup("/api/worksites").RequireAuthorization();
+worksites.MapGet("", async (AppDbContext database) =>
+    Results.Ok(await database.Worksites.AsNoTracking()
+        .Where(worksite => worksite.IsActive)
+        .OrderBy(worksite => worksite.Name)
+        .Select(worksite => new WorksiteResponse(worksite.Id, worksite.Name, worksite.Location, worksite.IsActive))
+        .ToArrayAsync()));
+
+var admin = app.MapGroup("/api/admin").RequireAuthorization(policy => policy.RequireRole("Admin"));
+admin.MapGet("/worksites", async (AppDbContext database) =>
+    Results.Ok(await database.Worksites.AsNoTracking()
+        .OrderByDescending(worksite => worksite.IsActive)
+        .ThenBy(worksite => worksite.Name)
+        .Select(worksite => new WorksiteResponse(worksite.Id, worksite.Name, worksite.Location, worksite.IsActive))
+        .ToArrayAsync()));
+
+admin.MapPost("/worksites", async (WorksiteRequest request, AppDbContext database) =>
+{
+    var name = request.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 120)
+        return Results.BadRequest(new { message = "El nombre de la obra es obligatorio y no puede superar 120 caracteres." });
+
+    if (await database.Worksites.AnyAsync(worksite => worksite.Name.ToLower() == name.ToLower()))
+        return Results.Conflict(new { message = "Ya existe una obra con ese nombre." });
+
+    var worksite = new Worksite
     {
-        var index = records.FindLastIndex(record =>
-            record.EmployeeName.Equals(name, StringComparison.OrdinalIgnoreCase) && record.ClockOut is null);
-
-        if (index < 0)
-            return Results.Conflict(new { message = "No tienes ninguna jornada abierta." });
-
-        var now = DateTimeOffset.Now;
-        var updated = records[index] with
-        {
-            ClockOut = now,
-            BreakDurationSeconds = records[index].BreakDurationSeconds +
-                (records[index].BreakStartedAt is { } breakStarted ? (long)(now - breakStarted).TotalSeconds : 0),
-            BreakStartedAt = null
-        };
-        records[index] = updated;
-        return Results.Ok(updated);
-    }
+        Name = name,
+        Location = string.IsNullOrWhiteSpace(request.Location) ? null : request.Location.Trim(),
+        IsActive = true
+    };
+    database.Worksites.Add(worksite);
+    await database.SaveChangesAsync();
+    return Results.Created($"/api/admin/worksites/{worksite.Id}",
+        new WorksiteResponse(worksite.Id, worksite.Name, worksite.Location, worksite.IsActive));
 });
 
-app.MapPost("/api/attendance/break-start", (ClockRequest request) => UpdateOpenRecord(request, (record, now) =>
+admin.MapPut("/worksites/{id:int}", async (int id, WorksiteUpdateRequest request, AppDbContext database) =>
 {
-    if (record.BreakStartedAt is not null)
-        return (null, "Ya estás en una pausa.");
+    var worksite = await database.Worksites.FindAsync(id);
+    if (worksite is null) return Results.NotFound(new { message = "No se encontró la obra." });
 
-    return (record with { BreakStartedAt = now }, null);
-}));
+    if (request.Name is not null)
+    {
+        var name = request.Name.Trim();
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 120)
+            return Results.BadRequest(new { message = "El nombre no puede estar vacío ni superar 120 caracteres." });
+        if (await database.Worksites.AnyAsync(item => item.Id != id && item.Name.ToLower() == name.ToLower()))
+            return Results.Conflict(new { message = "Ya existe una obra con ese nombre." });
+        worksite.Name = name;
+    }
 
-app.MapPost("/api/attendance/break-end", (ClockRequest request) => UpdateOpenRecord(request, (record, now) =>
+    if (request.Location is not null)
+        worksite.Location = string.IsNullOrWhiteSpace(request.Location) ? null : request.Location.Trim();
+    if (request.IsActive is { } isActive)
+        worksite.IsActive = isActive;
+
+    await database.SaveChangesAsync();
+    return Results.Ok(new WorksiteResponse(worksite.Id, worksite.Name, worksite.Location, worksite.IsActive));
+});
+
+admin.MapGet("/workers", async (UserManager<ApplicationUser> users) =>
 {
+    var workers = await users.Users.AsNoTracking().OrderBy(user => user.FullName).ToListAsync();
+    var response = new List<WorkerResponse>(workers.Count);
+    foreach (var worker in workers)
+    {
+        var roles = await users.GetRolesAsync(worker);
+        if (!roles.Contains("Trabajador", StringComparer.Ordinal)) continue;
+        response.Add(new WorkerResponse(worker.Id, worker.FullName, worker.Email ?? "", worker.IsActive, roles.ToArray()));
+    }
+    return Results.Ok(response);
+});
+
+admin.MapPost("/workers", async (
+    WorkerCreateRequest request,
+    UserManager<ApplicationUser> users) =>
+{
+    var email = request.Email?.Trim();
+    var fullName = request.FullName?.Trim();
+    if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(fullName))
+        return Results.BadRequest(new { message = "Correo y nombre son obligatorios." });
+    if (await users.FindByEmailAsync(email) is not null)
+        return Results.Conflict(new { message = "Ya existe un usuario con ese correo." });
+
+    var worker = new ApplicationUser
+    {
+        UserName = email,
+        Email = email,
+        EmailConfirmed = true,
+        FullName = fullName,
+        IsActive = true,
+        LockoutEnabled = true
+    };
+    var created = await users.CreateAsync(worker, request.Password ?? "");
+    if (!created.Succeeded)
+        return Results.BadRequest(new { message = "No se pudo crear el trabajador.", errors = created.Errors.Select(error => error.Description) });
+
+    var assigned = await users.AddToRoleAsync(worker, "Trabajador");
+    if (!assigned.Succeeded)
+    {
+        await users.DeleteAsync(worker);
+        return Results.Problem("No se pudo asignar el rol de trabajador.");
+    }
+
+    return Results.Created($"/api/admin/workers/{worker.Id}",
+        new WorkerResponse(worker.Id, worker.FullName, worker.Email!, worker.IsActive, ["Trabajador"]));
+});
+
+admin.MapPut("/workers/{id}/active", async (
+    string id,
+    WorkerActiveRequest request,
+    UserManager<ApplicationUser> users,
+    AppDbContext database) =>
+{
+    var worker = await users.FindByIdAsync(id);
+    if (worker is null) return Results.NotFound(new { message = "No se encontró el trabajador." });
+    if (await users.IsInRoleAsync(worker, "Admin"))
+        return Results.BadRequest(new { message = "No se pueden desactivar cuentas administradoras desde esta pantalla." });
+    if (!request.IsActive && await database.AttendanceRecords.AnyAsync(record => record.EmployeeId == id && record.ClockOut == null))
+        return Results.Conflict(new { message = "No se puede desactivar mientras tenga una jornada abierta." });
+
+    worker.IsActive = request.IsActive;
+    await users.UpdateAsync(worker);
+    var roles = await users.GetRolesAsync(worker);
+    return Results.Ok(new WorkerResponse(worker.Id, worker.FullName, worker.Email ?? "", worker.IsActive, roles.ToArray()));
+});
+
+var attendance = app.MapGroup("/api/attendance").RequireAuthorization();
+attendance.MapGet("", async (ClaimsPrincipal principal, AppDbContext database) =>
+{
+    IQueryable<AttendanceRecord> query = database.AttendanceRecords.AsNoTracking().Include(record => record.Worksite);
+    if (!principal.IsInRole("Admin"))
+    {
+        var employeeId = principal.FindFirstValue("sub");
+        query = query.Where(record => record.EmployeeId == employeeId);
+    }
+
+    var records = await query.OrderByDescending(record => record.ClockIn).Take(250)
+        .Select(record => new AttendanceResponse(
+            record.Id,
+            record.EmployeeId,
+            record.EmployeeName,
+            record.Worksite!.Name,
+            record.ClockIn,
+            record.ClockOut,
+            record.BreakStartedAt,
+            record.BreakDurationSeconds))
+        .ToArrayAsync();
+    return Results.Ok(records);
+});
+
+attendance.MapPost("/clock-in", async (
+    ClockInRequest request,
+    ClaimsPrincipal principal,
+    UserManager<ApplicationUser> users,
+    AppDbContext database) =>
+{
+    var employeeId = principal.FindFirstValue("sub");
+    if (employeeId is null) return Results.Unauthorized();
+
+    var employee = await users.FindByIdAsync(employeeId);
+    if (employee is null || !employee.IsActive) return Results.Unauthorized();
+    if (await database.AttendanceRecords.AnyAsync(record => record.EmployeeId == employeeId && record.ClockOut == null))
+        return Results.Conflict(new { message = "Ya tienes una jornada abierta." });
+
+    var worksite = await database.Worksites.FirstOrDefaultAsync(item => item.Id == request.WorksiteId && item.IsActive);
+    if (worksite is null) return Results.BadRequest(new { message = "Selecciona una obra activa." });
+
+    var record = new AttendanceRecord
+    {
+        Id = Guid.NewGuid(),
+        EmployeeId = employee.Id,
+        EmployeeName = employee.FullName,
+        WorksiteId = worksite.Id,
+        ClockIn = DateTime.UtcNow
+    };
+    database.AttendanceRecords.Add(record);
+    try
+    {
+        await database.SaveChangesAsync();
+    }
+    catch (DbUpdateException)
+    {
+        return Results.Conflict(new { message = "Ya tienes una jornada abierta." });
+    }
+
+    return Results.Created($"/api/attendance/{record.Id}",
+        new AttendanceResponse(record.Id, record.EmployeeId, record.EmployeeName, worksite.Name,
+            record.ClockIn, record.ClockOut, record.BreakStartedAt, record.BreakDurationSeconds));
+}).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
+
+attendance.MapPost("/clock-out", async (ClaimsPrincipal principal, AppDbContext database) =>
+{
+    var record = await GetOpenRecordAsync(principal, database);
+    if (record is null) return Results.Conflict(new { message = "No tienes ninguna jornada abierta." });
+
+    var now = DateTime.UtcNow;
+    if (record.BreakStartedAt is { } breakStarted)
+    {
+        record.BreakDurationSeconds += (long)(now - breakStarted).TotalSeconds;
+        record.BreakStartedAt = null;
+    }
+    record.ClockOut = now;
+    await database.SaveChangesAsync();
+    return Results.Ok(await ToResponseAsync(record, database));
+}).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
+
+attendance.MapPost("/break-start", async (ClaimsPrincipal principal, AppDbContext database) =>
+{
+    var record = await GetOpenRecordAsync(principal, database);
+    if (record is null) return Results.Conflict(new { message = "No tienes ninguna jornada abierta." });
+    if (record.BreakStartedAt is not null) return Results.Conflict(new { message = "Ya estás en una pausa." });
+
+    record.BreakStartedAt = DateTime.UtcNow;
+    await database.SaveChangesAsync();
+    return Results.Ok(await ToResponseAsync(record, database));
+}).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
+
+attendance.MapPost("/break-end", async (ClaimsPrincipal principal, AppDbContext database) =>
+{
+    var record = await GetOpenRecordAsync(principal, database);
+    if (record is null) return Results.Conflict(new { message = "No tienes ninguna jornada abierta." });
     if (record.BreakStartedAt is not { } breakStarted)
-        return (null, "No tienes ninguna pausa activa.");
+        return Results.Conflict(new { message = "No tienes ninguna pausa activa." });
 
-    return (record with
-    {
-        BreakStartedAt = null,
-        BreakDurationSeconds = record.BreakDurationSeconds + (long)(now - breakStarted).TotalSeconds
-    }, null);
-}));
-
-IResult UpdateOpenRecord(ClockRequest request, Func<AttendanceRecord, DateTimeOffset, (AttendanceRecord? Record, string? Error)> update)
-{
-    var name = request.EmployeeName.Trim();
-    if (string.IsNullOrWhiteSpace(name))
-        return Results.BadRequest(new { message = "El nombre es obligatorio." });
-
-    lock (gate)
-    {
-        var index = records.FindLastIndex(record =>
-            record.EmployeeName.Equals(name, StringComparison.OrdinalIgnoreCase) && record.ClockOut is null);
-        if (index < 0)
-            return Results.Conflict(new { message = "No tienes ninguna jornada abierta." });
-
-        var (updated, error) = update(records[index], DateTimeOffset.Now);
-        if (updated is null)
-            return Results.Conflict(new { message = error });
-
-        records[index] = updated;
-        return Results.Ok(updated);
-    }
-}
+    var now = DateTime.UtcNow;
+    record.BreakDurationSeconds += (long)(now - breakStarted).TotalSeconds;
+    record.BreakStartedAt = null;
+    await database.SaveChangesAsync();
+    return Results.Ok(await ToResponseAsync(record, database));
+}).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
 
 app.Run();
 
-record ClockRequest(string EmployeeName);
-record ClockInRequest(string EmployeeName, string? SiteName);
-record AttendanceRecord(
+static async Task<AttendanceRecord?> GetOpenRecordAsync(ClaimsPrincipal principal, AppDbContext database)
+{
+    var employeeId = principal.FindFirstValue("sub");
+    if (employeeId is null) return null;
+    return await database.AttendanceRecords
+        .FirstOrDefaultAsync(record => record.EmployeeId == employeeId && record.ClockOut == null);
+}
+
+static async Task<AttendanceResponse> ToResponseAsync(AttendanceRecord record, AppDbContext database)
+{
+    var worksite = await database.Worksites.AsNoTracking()
+        .Where(item => item.Id == record.WorksiteId)
+        .Select(item => item.Name)
+        .SingleAsync();
+    return new AttendanceResponse(record.Id, record.EmployeeId, record.EmployeeName, worksite,
+        record.ClockIn, record.ClockOut, record.BreakStartedAt, record.BreakDurationSeconds);
+}
+
+record LoginRequest(string Email, string Password);
+record WorksiteRequest(string Name, string? Location);
+record WorksiteUpdateRequest(string? Name, string? Location, bool? IsActive);
+record WorkerCreateRequest(string Email, string FullName, string Password);
+record WorkerActiveRequest(bool IsActive);
+record ClockInRequest(int WorksiteId);
+record WorksiteResponse(int Id, string Name, string? Location, bool IsActive);
+record WorkerResponse(string Id, string FullName, string Email, bool IsActive, string[] Roles);
+record AttendanceResponse(
     Guid Id,
+    string EmployeeId,
     string EmployeeName,
     string SiteName,
-    DateTimeOffset ClockIn,
-    DateTimeOffset? ClockOut,
-    DateTimeOffset? BreakStartedAt,
+    DateTime ClockIn,
+    DateTime? ClockOut,
+    DateTime? BreakStartedAt,
     long BreakDurationSeconds);

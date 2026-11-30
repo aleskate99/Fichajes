@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 
 export interface AttendanceRecord {
   id: string;
+  employeeId: string;
   employeeName: string;
   siteName: string;
   clockIn: string;
@@ -12,29 +13,38 @@ export interface AttendanceRecord {
   breakDurationSeconds: number;
 }
 
+export interface Worksite {
+  id: number;
+  name: string;
+  location: string | null;
+  isActive: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AttendanceService {
   private readonly http = inject(HttpClient);
 
-  getRecords(employeeName: string): Observable<AttendanceRecord[]> {
-    return this.http.get<AttendanceRecord[]>('/api/attendance', {
-      params: { employeeName },
-    });
+  getRecords(): Observable<AttendanceRecord[]> {
+    return this.http.get<AttendanceRecord[]>('/api/attendance');
   }
 
-  clockIn(employeeName: string, siteName: string): Observable<AttendanceRecord> {
-    return this.http.post<AttendanceRecord>('/api/attendance/clock-in', { employeeName, siteName });
+  getWorksites(): Observable<Worksite[]> {
+    return this.http.get<Worksite[]>('/api/worksites');
   }
 
-  clockOut(employeeName: string): Observable<AttendanceRecord> {
-    return this.http.post<AttendanceRecord>('/api/attendance/clock-out', { employeeName });
+  clockIn(worksiteId: number): Observable<AttendanceRecord> {
+    return this.http.post<AttendanceRecord>('/api/attendance/clock-in', { worksiteId });
   }
 
-  startBreak(employeeName: string): Observable<AttendanceRecord> {
-    return this.http.post<AttendanceRecord>('/api/attendance/break-start', { employeeName });
+  clockOut(): Observable<AttendanceRecord> {
+    return this.http.post<AttendanceRecord>('/api/attendance/clock-out', {});
   }
 
-  endBreak(employeeName: string): Observable<AttendanceRecord> {
-    return this.http.post<AttendanceRecord>('/api/attendance/break-end', { employeeName });
+  startBreak(): Observable<AttendanceRecord> {
+    return this.http.post<AttendanceRecord>('/api/attendance/break-start', {});
+  }
+
+  endBreak(): Observable<AttendanceRecord> {
+    return this.http.post<AttendanceRecord>('/api/attendance/break-end', {});
   }
 }

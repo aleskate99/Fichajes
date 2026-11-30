@@ -3,6 +3,10 @@
 **/obj/
 **/dist/
 **/coverage/
+**/data/
+*.db
+*.db-shm
+*.db-wal
 
 # Dependencies
 **/node_modules/

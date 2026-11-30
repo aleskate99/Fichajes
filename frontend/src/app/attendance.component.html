@@ -1,0 +1,95 @@
+<main class="page-shell">
+  <header class="topbar">
+    <a class="brand" routerLink="/" aria-label="Reco Duero, inicio">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M5 27h26M8 23l10-14 10 14M12 23h12M15 19h6M18 9v14" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/><path d="M4 31h28" stroke="currentColor" stroke-width="1.5" opacity=".6"/></svg></span>
+      <span class="brand-wordmark"><strong>RECO</strong><span>DUERO</span></span>
+    </a>
+    <div class="user-nav">
+      <span class="workspace-label"><span aria-hidden="true">●</span> ZAMORA <strong>·</strong> {{ employeeName() }}</span>
+      @if (isAdmin()) { <a class="nav-link" routerLink="/admin">Administración</a> }
+      <button type="button" class="text-button" (click)="logout()">Cerrar sesión</button>
+    </div>
+  </header>
+
+  <section class="welcome">
+    <p class="eyebrow">RECO DUERO <span> / </span> CONTROL DE JORNADA</p>
+    <h1>Hola, {{ employeeName() }} <span aria-hidden="true">✳</span></h1>
+    <p class="subtitle">Cada jornada cuenta. Registra tu entrada y salida.</p>
+  </section>
+
+  <section class="dashboard" aria-label="Fichaje y actividad">
+    <article class="clock-card">
+      <div class="card-heading">
+        <div><p class="eyebrow">FICHAJE DE HOY</p><h2>{{ activeRecord() ? 'Jornada en curso' : '¿Listo para empezar?' }}</h2></div>
+        <span class="status" [class.status-active]="activeRecord()"><span class="status-dot"></span>{{ isOnBreak() ? 'En pausa' : activeRecord() ? 'En obra' : 'Pendiente' }}</span>
+      </div>
+
+      <div class="clock-display">
+        <div class="time-bubble" aria-hidden="true">◷</div>
+        @if (activeRecord(); as active) {
+          <p class="clock-label">{{ isOnBreak() ? 'Tiempo trabajado · pausa activa' : 'Tiempo trabajado' }}</p>
+          <p class="clock-time">{{ formatDuration(workedSeconds()) }}</p>
+          <p class="clock-date">{{ active.siteName }} · entrada {{ active.clockIn | date: 'HH:mm' }}</p>
+        } @else {
+          <p class="clock-label">Tu jornada todavía no ha comenzado</p>
+          <p class="clock-time">— — : — —</p>
+          <p class="clock-date">El tiempo empezará a contar al fichar.</p>
+        }
+      </div>
+
+      @if (!activeRecord()) {
+        <div class="employee-field">
+          <label for="worksite-select">Obra / centro de trabajo</label>
+          <select id="worksite-select" [value]="selectedWorksiteId() ?? ''" (change)="selectWorksite($any($event.target).value)" [disabled]="!worksites().length">
+            @if (!worksites().length) { <option value="">No hay obras activas</option> }
+            @for (worksite of worksites(); track worksite.id) { <option [value]="worksite.id">{{ worksite.name }}{{ worksite.location ? ' · ' + worksite.location : '' }}</option> }
+          </select>
+        </div>
+      }
+
+      @if (error()) { <p class="error-message" role="alert">{{ error() }}</p> }
+
+      <div class="actions">
+        @if (activeRecord()) {
+          <button class="button button-primary" type="button" (click)="toggleBreak()" [disabled]="busy()">{{ busy() ? 'Guardando…' : isOnBreak() ? 'Reanudar trabajo' : 'Iniciar pausa' }} <span aria-hidden="true">{{ isOnBreak() ? '▶' : 'Ⅱ' }}</span></button>
+          <button class="button button-secondary" type="button" (click)="clockOut()" [disabled]="busy()">Registrar salida <span aria-hidden="true">↗</span></button>
+        } @else {
+          <button class="button button-primary" type="button" (click)="clockIn()" [disabled]="!selectedWorksiteId() || !worksites().length || busy()">{{ busy() ? 'Guardando…' : 'Registrar entrada' }} <span aria-hidden="true">↗</span></button>
+        }
+      </div>
+      @if (!worksites().length) { <p class="privacy-note">Pide al administrador que añada una obra para poder fichar.</p> }
+      @else { <p class="privacy-note">Tu fichaje queda asociado a tu usuario y a la obra seleccionada.</p> }
+    </article>
+
+    <aside class="side-column">
+      <article class="summary-card">
+        <p class="eyebrow">RESUMEN DE JORNADA</p>
+        <div class="summary-number">{{ todayRecords().length }}</div>
+        <p class="summary-caption">{{ todayRecords().length === 1 ? 'jornada registrada' : 'jornadas registradas' }} · {{ formatDuration(todayWorkedSeconds()) }} trabajadas</p>
+        <div class="summary-rule"></div>
+        <div class="summary-row"><span>Estado actual</span><strong>{{ isOnBreak() ? 'En pausa' : activeRecord() ? 'En obra' : 'Pendiente' }}</strong></div>
+        <div class="summary-row"><span>Descanso acumulado</span><strong>{{ formatDuration(todayBreakSeconds()) }}</strong></div>
+      </article>
+
+      <article class="history-card">
+        <div class="history-heading">
+          <div><p class="eyebrow">ACTIVIDAD RECIENTE</p><h2>Últimos registros</h2></div>
+          <div class="history-actions">
+            <button class="export-button" type="button" (click)="exportHistory()" [disabled]="!records().length" aria-label="Descargar el historial en CSV">Descargar CSV <span aria-hidden="true">↓</span></button>
+            <button class="refresh-button" type="button" (click)="loadRecords()" aria-label="Actualizar fichajes">↻</button>
+          </div>
+        </div>
+        @if (records().length) {
+          <ul class="record-list">
+            @for (record of records().slice(0, 5); track record.id) {
+              <li><span class="record-indicator" [class.record-closed]="!!record.clockOut"></span><span class="record-copy"><strong>{{ record.clockIn | date: 'd MMM, HH:mm' }}</strong><small>{{ record.siteName }} · {{ record.clockOut ? 'Completada' : record.breakStartedAt ? 'En pausa' : 'En curso' }}</small></span><span class="record-duration">{{ formatDuration(record.breakDurationSeconds) }} pausa</span></li>
+            }
+          </ul>
+        } @else {
+          <div class="empty-state"><span aria-hidden="true">✳</span><p>Tu actividad aparecerá aquí al registrar el primer fichaje.</p></div>
+        }
+      </article>
+    </aside>
+  </section>
+  <footer class="page-footer"><span>RECO DUERO <i>·</i> Construcción en Zamora</span><span>CONTROL HORARIO <i>·</i> USO INTERNO</span></footer>
+</main>

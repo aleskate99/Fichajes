@@ -1,0 +1,65 @@
+<main class="page-shell admin-shell">
+  <header class="topbar">
+    <a class="brand" routerLink="/" aria-label="Reco Duero, inicio">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M5 27h26M8 23l10-14 10 14M12 23h12M15 19h6M18 9v14" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/><path d="M4 31h28" stroke="currentColor" stroke-width="1.5" opacity=".6"/></svg></span>
+      <span class="brand-wordmark"><strong>RECO</strong><span>DUERO</span></span>
+    </a>
+    <div class="admin-nav"><span>ADMINISTRACIÓN · ZAMORA</span><a class="nav-link" routerLink="/">Mi jornada</a><button type="button" class="text-button" (click)="logout()">Cerrar sesión</button></div>
+  </header>
+
+  <section class="welcome admin-welcome">
+    <p class="eyebrow">PANEL DE EMPRESA <span> / </span> GESTIÓN</p>
+    <h1>Administración <span aria-hidden="true">✳</span></h1>
+    <p class="subtitle">Gestiona las obras activas y los accesos del equipo.</p>
+  </section>
+
+  @if (error()) { <p class="admin-message admin-error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p class="admin-message admin-notice" role="status">{{ notice() }}</p> }
+
+  <section class="admin-grid">
+    <article class="admin-card">
+      <div class="admin-card-heading"><div><p class="eyebrow">CENTROS DE TRABAJO</p><h2>Obras</h2></div><span class="count-badge">{{ worksites().length }}</span></div>
+      <form class="admin-form" #worksiteForm="ngForm" (ngSubmit)="createWorksite(worksiteForm)">
+        <label for="worksite-name">Nombre de la obra</label>
+        <input id="worksite-name" name="name" ngModel required maxlength="120" placeholder="Ej. Reforma de edificio" />
+        <label for="worksite-location">Localidad o dirección <span>(opcional)</span></label>
+        <input id="worksite-location" name="location" ngModel maxlength="240" placeholder="Zamora" />
+        <button class="button button-primary" type="submit" [disabled]="worksiteForm.invalid || busy()">Añadir obra <span aria-hidden="true">+</span></button>
+      </form>
+      <ul class="admin-list">
+        @for (worksite of worksites(); track worksite.id) {
+          <li>
+            <span class="list-marker" [class.marker-inactive]="!worksite.isActive"></span>
+            <span class="list-main"><strong>{{ worksite.name }}</strong><small>{{ worksite.location || 'Ubicación sin especificar' }}</small></span>
+            <span class="list-status" [class.is-inactive]="!worksite.isActive">{{ worksite.isActive ? 'Activa' : 'Archivada' }}</span>
+            <button type="button" class="row-action" (click)="toggleWorksite(worksite)" [disabled]="busy()">{{ worksite.isActive ? 'Archivar' : 'Activar' }}</button>
+          </li>
+        } @empty { <li class="admin-empty">Todavía no hay obras. Añade una para que aparezca en el fichaje.</li> }
+      </ul>
+    </article>
+
+    <article class="admin-card">
+      <div class="admin-card-heading"><div><p class="eyebrow">PERSONAL</p><h2>Trabajadores</h2></div><span class="count-badge">{{ workers().length }}</span></div>
+      <form class="admin-form worker-form" #workerForm="ngForm" (ngSubmit)="createWorker(workerForm)">
+        <label for="worker-name">Nombre y apellidos</label>
+        <input id="worker-name" name="fullName" ngModel required maxlength="160" autocomplete="name" placeholder="Nombre del trabajador" />
+        <label for="worker-email">Correo de acceso</label>
+        <input id="worker-email" name="email" ngModel required type="email" autocomplete="email" placeholder="trabajador@empresa.es" />
+        <label for="worker-password">Contraseña inicial <span>(mínimo 10 caracteres, mayúscula, número y símbolo)</span></label>
+        <input id="worker-password" name="password" ngModel required minlength="10" type="password" autocomplete="new-password" placeholder="Contraseña segura" />
+        <button class="button button-primary" type="submit" [disabled]="workerForm.invalid || busy()">Crear acceso <span aria-hidden="true">+</span></button>
+      </form>
+      <ul class="admin-list">
+        @for (worker of workers(); track worker.id) {
+          <li>
+            <span class="avatar-mark">{{ worker.fullName.charAt(0).toUpperCase() }}</span>
+            <span class="list-main"><strong>{{ worker.fullName }}</strong><small>{{ worker.email }}</small></span>
+            <span class="list-status" [class.is-inactive]="!worker.isActive">{{ worker.isActive ? 'Activo' : 'Desactivado' }}</span>
+            <button type="button" class="row-action" (click)="toggleWorker(worker)" [disabled]="busy()">{{ worker.isActive ? 'Desactivar' : 'Activar' }}</button>
+          </li>
+        } @empty { <li class="admin-empty">Aún no hay trabajadores creados.</li> }
+      </ul>
+    </article>
+  </section>
+  <footer class="page-footer"><span>RECO DUERO <i>·</i> Panel de administración</span><span>Los cambios se guardan en la base de datos</span></footer>
+</main>

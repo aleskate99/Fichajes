@@ -5,6 +5,7 @@ import { AttendanceRecord } from './attendance.service';
 describe('attendance CSV export', () => {
   const record: AttendanceRecord = {
     id: 'record-1',
+    employeeId: 'user-1',
     employeeName: 'Ana García; Obras',
     siteName: 'Reforma nave',
     clockIn: '2026-11-30T08:00:00.000Z',
