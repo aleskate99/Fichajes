@@ -4,6 +4,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { interval, Observable } from 'rxjs';
+import { attendanceCsvFilename, buildAttendanceCsv } from './attendance-export';
 import { AttendanceRecord, AttendanceService } from './attendance.service';
 
 @Component({
@@ -85,6 +86,17 @@ export class App {
     const hours = Math.floor(seconds / 3600).toString().padStart(2, '0');
     const minutes = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0');
     return `${hours}:${minutes}`;
+  }
+
+  exportHistory(): void {
+    const now = new Date(this.now());
+    const blob = new Blob([buildAttendanceCsv(this.records(), now)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = attendanceCsvFilename(this.employeeName(), now);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   private calculateWorkedSeconds(record: AttendanceRecord): number {

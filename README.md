@@ -30,6 +30,8 @@ Abre `http://localhost:4200`. El servidor Angular reenvía `/api` a la API local
 
 Escribe el nombre del empleado, registra la entrada y usa los controles para iniciar o terminar una pausa. El contador muestra el tiempo efectivo trabajado y el resumen acumula el tiempo de trabajo y descanso del día. La salida cierra automáticamente una pausa que siga abierta. El historial se carga desde la API.
 
+El botón **Descargar CSV** exporta todo el historial cargado del empleado con entradas, salidas, descansos y tiempo efectivo, listo para abrir en una hoja de cálculo.
+
 Los registros se conservan en memoria y se pierden al reiniciar el backend; aún no hay autenticación ni base de datos.
 
 ## API de asistencia

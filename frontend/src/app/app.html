@@ -79,7 +79,10 @@
       <article class="history-card">
         <div class="history-heading">
           <div><p class="eyebrow">ACTIVIDAD RECIENTE</p><h2>Últimos registros</h2></div>
-          <button class="refresh-button" type="button" (click)="loadRecords()" [disabled]="!employeeName()" aria-label="Actualizar fichajes">↻</button>
+          <div class="history-actions">
+            <button class="export-button" type="button" (click)="exportHistory()" [disabled]="!records().length" aria-label="Descargar el historial en CSV">Descargar CSV <span aria-hidden="true">↓</span></button>
+            <button class="refresh-button" type="button" (click)="loadRecords()" [disabled]="!employeeName()" aria-label="Actualizar fichajes">↻</button>
+          </div>
         </div>
         @if (records().length) {
           <ul class="record-list">
