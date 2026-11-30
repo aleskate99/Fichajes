@@ -1,22 +1,22 @@
 ﻿<main class="auth-page">
-  <section class="auth-card">
+  <section class="auth-card" aria-labelledby="login-title">
     <a class="brand auth-brand" routerLink="/" aria-label="Reco Duero, inicio">
       <img class="brand-logo" src="/reco-duero-logo.jpg" alt="Reco Duero Construcciones" />
     </a>
-    <p class="eyebrow">CONTROL DE ACCESO Â· ZAMORA</p>
-    <h1>Bienvenido de nuevo</h1>
-    <p class="auth-subtitle">Accede a tu jornada de trabajo.</p>
+    <p class="eyebrow">CONTROL HORARIO <span>·</span> RECO DUERO</p>
+    <h1 id="login-title">Acceso a tu jornada</h1>
+    <p class="auth-subtitle">Inicia sesión para consultar tus obras y registrar tu jornada.</p>
 
     <form class="auth-form" #loginForm="ngForm" (ngSubmit)="signIn(email.value, password.value)">
-      <label for="email">Correo electrÃ³nico</label>
+      <label for="email">Correo electrónico</label>
       <input #email id="email" name="email" ngModel type="email" autocomplete="username" required placeholder="nombre@empresa.es" />
-      <label for="password">ContraseÃ±a</label>
-      <input #password id="password" name="password" ngModel type="password" autocomplete="current-password" required placeholder="Tu contraseÃ±a" />
+      <label for="password">Contraseña</label>
+      <input #password id="password" name="password" ngModel type="password" autocomplete="current-password" required placeholder="Tu contraseña" />
       @if (error()) { <p class="auth-error" role="alert">{{ error() }}</p> }
       <button class="button button-primary auth-submit" type="submit" [disabled]="loginForm.invalid || busy()">
-        {{ busy() ? 'Entrandoâ€¦' : 'Iniciar sesiÃ³n' }} <span aria-hidden="true">â†—</span>
+        {{ busy() ? 'Entrando…' : 'Iniciar sesión' }} <span aria-hidden="true">→</span>
       </button>
     </form>
-    <p class="auth-footnote">Si no tienes acceso, contacta con el administrador de RECO DUERO.</p>
+    <p class="auth-footnote">Si necesitas acceso, contacta con el administrador de Reco Duero.</p>
   </section>
 </main>
