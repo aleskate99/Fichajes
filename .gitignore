@@ -1,0 +1,26 @@
+﻿# Build outputs
+**/bin/
+**/obj/
+**/dist/
+**/coverage/
+
+# Dependencies
+**/node_modules/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+**/appsettings.*.json
+
+# IDE and OS files
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
