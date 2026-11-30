@@ -223,3 +223,81 @@ h1 span { color: #2857c6; }
   .admin-card { padding: 18px 15px; }
   .worker-list li { min-height: 59px; }
 }
+
+/* Small-screen layout and touch targets */
+@media (max-width: 900px) {
+  .page-shell { padding-inline: 28px; }
+  .dashboard { grid-template-columns: minmax(0, 1.15fr) minmax(250px, .85fr); gap: 16px; }
+  .clock-card { padding: 26px 24px; }
+  .admin-grid { gap: 14px; }
+  .admin-card { padding: 20px; }
+}
+@media (max-width: 760px) {
+  .dashboard, .admin-grid { grid-template-columns: minmax(0, 1fr); }
+  .side-column { grid-template-rows: auto auto; }
+  .history-card { min-width: 0; }
+}
+@media (max-width: 600px) {
+  .page-shell { padding-inline: 20px; }
+  .topbar { height: auto; min-height: 0; flex-wrap: wrap; gap: 7px; padding-block: 10px; }
+  .brand { min-height: 48px; }
+  .user-nav, .admin-nav { flex: 1 0 100%; justify-content: space-between; gap: 12px; border-top: 1px solid #e6ebf3; padding-top: 8px; }
+  .workspace-label, .admin-nav > span { display: none; }
+  .nav-link, .text-button { min-height: 40px; display: inline-flex; align-items: center; padding-inline: 7px; font-size: 12px; }
+  .welcome { padding: 29px 0 20px; }
+  .dashboard { gap: 14px; }
+  .clock-card { padding: 22px 19px; border-radius: 20px; }
+  .clock-display { min-height: 178px; }
+  .clock-time { font-size: clamp(40px, 12vw, 52px); }
+  .summary-card, .history-card { padding: 19px; }
+  .history-heading { align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+  .history-actions { width: 100%; justify-content: flex-start; }
+  .admin-card { padding: 20px 18px; }
+  .admin-list li { gap: 8px; }
+  .row-action { min-height: 40px; padding-inline: 8px; font-size: 10px; }
+  .page-footer { flex-wrap: wrap; justify-content: center; gap: 8px 18px; padding-block: 18px; text-align: center; }
+  .auth-page { min-height: 100svh; padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  .auth-card { width: min(100%, 460px); }
+  .auth-form input, .admin-form input { min-height: 48px; font-size: 16px; }
+  .button { min-height: 48px; }
+}
+@media (max-width: 420px) {
+  .page-shell { padding-inline: 15px; }
+  .brand-logo { width: 108px; }
+  .welcome { padding-top: 24px; }
+  .welcome .eyebrow { font-size: 9px; }
+  h1 { font-size: 31px; letter-spacing: -1.2px; }
+  .subtitle { font-size: 13px; line-height: 1.55; }
+  .clock-card { padding-inline: 16px; }
+  .card-heading { align-items: flex-start; gap: 8px; }
+  .card-heading h2 { font-size: 16px; }
+  .status { flex: 0 0 auto; padding: 6px 8px; font-size: 9px; }
+  .employee-field select { min-height: 48px; font-size: 15px; }
+  .actions { flex-direction: column; }
+  .summary-card, .history-card { padding: 17px 15px; }
+  .record-list li { gap: 8px; }
+  .record-duration { font-size: 9px; white-space: nowrap; }
+  .admin-card { padding: 17px 14px; }
+  .admin-list:not(.worker-list) li { flex-wrap: wrap; }
+  .admin-list:not(.worker-list) .list-main { flex-basis: calc(100% - 25px); }
+  .worksite-actions { width: 100%; justify-content: flex-end; }
+  .worker-stats { gap: 7px; }
+  .worker-stat { min-height: 58px; gap: 7px; padding: 8px; }
+  .worker-stat small { font-size: 8px; }
+  .worker-directory-heading { align-items: stretch; }
+  .worker-search { width: 100%; }
+  .worker-list li { flex-wrap: wrap; }
+  .worker-list .list-main { flex-basis: calc(100% - 44px); }
+  .worker-list .row-action { margin-left: auto; }
+  .auth-card { border-radius: 20px; padding: 27px 21px 24px; }
+  .auth-card h1 { font-size: 27px; }
+  .auth-brand { margin-bottom: 23px; }
+  .auth-brand .brand-logo { width: 168px; }
+}
+@media (max-width: 360px) {
+  .clock-card { padding-inline: 13px; }
+  .worker-role { display: none; }
+  .auth-card { padding-inline: 17px; }
+  .history-actions { gap: 6px; }
+  .export-button { padding-inline: 8px; }
+}
