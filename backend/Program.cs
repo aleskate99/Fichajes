@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ClearProviders();
+builder.Logging.AddConsole();
 
 var databaseProvider = builder.Configuration["DATABASE_PROVIDER"]?.Trim().ToLowerInvariant() ?? "sqlite";
 if (databaseProvider == "postgres")
