@@ -1,0 +1,24 @@
+# Git and IDE metadata
+.git
+.gitignore
+.vscode
+.idea
+
+# Local build outputs and dependencies
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/.angular
+**/data
+*.db
+*.db-shm
+*.db-wal
+
+# Local configuration and secrets
+.env
+.env.*
+**/appsettings.*.json
+
+# Logs
+*.log

@@ -25,7 +25,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 
-var serveLocalFrontend = builder.Environment.IsDevelopment() && Directory.Exists(localFrontendPath);
+var serveFrontend = Directory.Exists(builder.Environment.WebRootPath);
 
 var databaseProvider = builder.Configuration["DATABASE_PROVIDER"]?.Trim().ToLowerInvariant() ?? "sqlite";
 if (databaseProvider == "postgres")
@@ -111,7 +111,7 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
-if (serveLocalFrontend)
+if (serveFrontend)
 {
     app.UseDefaultFiles();
     app.UseStaticFiles();
@@ -406,7 +406,7 @@ attendance.MapPost("/break-end", async (ClaimsPrincipal principal, AppDbContext 
     return Results.Ok(await ToResponseAsync(record, database));
 }).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
 
-if (serveLocalFrontend)
+if (serveFrontend)
     app.MapFallbackToFile("index.html");
 
 app.Run();

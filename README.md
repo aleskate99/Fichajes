@@ -4,16 +4,34 @@ Aplicación de fichajes de Reco Duero. El frontend es Angular y la API es ASP.NE
 
 ## Coste y servicios
 
-El código y las dependencias usados son gratuitos. Para desarrollo local se usa SQLite, sin crear cuentas ni contratar servicios. Para publicar se puede usar Supabase Free con PostgreSQL y Cloudflare Pages para Angular. No se necesita un servicio de correo para la primera versión: el administrador crea las cuentas de los trabajadores.
+El código y las dependencias usados son gratuitos. Para desarrollo local se usa SQLite. Para compartir la aplicación por internet, la configuración de despliegue usa un servicio Docker gratuito de Render para servir la web y la API desde el mismo dominio, y PostgreSQL Free de Supabase para guardar los datos.
 
-Supabase Free tiene límites y puede pausar proyectos con poca actividad; no ofrece copias de seguridad automáticas en ese nivel. El modo gratuito no garantiza disponibilidad permanente. Consulta las condiciones vigentes antes de almacenar datos de producción.
+Los niveles gratuitos tienen límites: Render duerme el servicio después de 15 minutos sin tráfico y su disco es temporal; Supabase Free incluye 500 MB, puede pausar proyectos con poca actividad durante una semana y no incluye copias de seguridad automáticas. Están pensados para pruebas y no garantizan disponibilidad permanente. Si Render duerme, la primera visita puede tardar aproximadamente un minuto. Consulta las condiciones vigentes de [Render Free](https://render.com/docs/free) y [Supabase Free](https://supabase.com/pricing).
 
-## Requisitos
+## Requisitos para publicar
 
-- Node.js compatible con Angular.
-- .NET SDK 10.
+- Cuenta gratuita de GitHub con acceso a este repositorio.
+- Proyecto PostgreSQL gratuito en Supabase.
+- Cuenta gratuita de Render.
 
-## Arranque local
+El archivo `Dockerfile` compila Angular y ASP.NET Core en un contenedor. `render.yaml` configura un servicio web gratuito y solicita los secretos en el asistente de Render; no guardes contraseñas en Git. La aplicación inicializa el esquema y crea los roles al conectar por primera vez con una base de datos Supabase vacía.
+
+## Publicar y compartir
+
+1. En Supabase, crea un proyecto nuevo y abre **Connect**. Elige la conexión **Session pooler** (puerto `5432`), adecuada para un backend persistente en una red IPv4 como Render. Copia los valores de host y usuario desde el panel; no publiques la contraseña de la base de datos.
+2. En Render, crea un **Blueprint** y conecta el repositorio `aleskate99/Fichajes`, rama `master`. Render detectará `render.yaml` y creará el servicio web gratuito.
+3. En el asistente de Render introduce la cadena PostgreSQL de Supabase en `ConnectionStrings__DefaultConnection`, además del correo administrador inicial y una contraseña nueva y segura. Render genera `AUTH_SIGNING_KEY` automáticamente.
+4. Cuando termine la publicación, Render mostrará una URL HTTPS pública. Comparte esa URL con las personas que vayan a probar la aplicación. En `/admin`, crea para cada una una cuenta con rol de trabajador y comparte sus credenciales por un canal privado.
+
+Ejemplo de formato para la conexión Npgsql (sustituye los valores por los que muestra Supabase):
+
+```text
+Host=<host-del-session-pooler>;Port=5432;Database=postgres;Username=<usuario-del-pooler>;Password=<contraseña-de-supabase>;SSL Mode=Require;Trust Server Certificate=true
+```
+
+La base publicada empieza vacía; los registros del SQLite local no se copian. Así se evita exponer los datos locales al crear una demo pública. Para usar la demo con empleados reales, crea las obras y cuentas desde el panel publicado.
+
+## Desarrollo local
 
 En la raíz del repositorio, inicia la API:
 
@@ -21,7 +39,7 @@ En la raíz del repositorio, inicia la API:
 dotnet run --project backend
 ```
 
-La primera ejecución crea `backend/data/fichappjes.db` y los roles. Para crear el primer administrador, define las variables antes de arrancar la API:
+La primera ejecución crea `backend/data/fichappjes.db` y los roles. Para crear el primer administrador en una base local vacía, define las variables antes de arrancar la API:
 
 ```powershell
 $env:INITIAL_ADMIN_EMAIL = "admin@tuempresa.es"
@@ -32,7 +50,7 @@ dotnet run --project backend
 
 Usa una contraseña privada y no la subas al repositorio. La cuenta inicial solo se crea si el correo todavía no existe. Sin estas variables, el API arranca, pero no habrá cuenta administradora.
 
-En otra terminal:
+En otra terminal, para servir el frontend con recarga durante el desarrollo:
 
 ```powershell
 cd frontend
@@ -40,22 +58,7 @@ npm.cmd install
 npm.cmd start
 ```
 
-Abre `http://localhost:4200`. Inicia sesión con la cuenta administradora y entra en `/admin` para dar de alta obras y trabajadores. El administrador entrega a cada trabajador el correo y la contraseña inicial por un canal privado. El trabajador inicia sesión y ficha desde la página principal; la obra se elige de una lista de obras activas.
-
-## Configuración de Supabase Free
-
-Crea un proyecto en Supabase y copia su cadena de conexión PostgreSQL desde el panel. No guardes credenciales en el código ni en Git. En el entorno donde se ejecute la API define:
-
-- `DATABASE_PROVIDER=postgres`
-- `ConnectionStrings__DefaultConnection`: cadena PostgreSQL del proyecto Supabase.
-- `AUTH_SIGNING_KEY`: secreto aleatorio de al menos 32 bytes, exclusivo para JWT.
-- `INITIAL_ADMIN_EMAIL` y `INITIAL_ADMIN_PASSWORD`: cuenta administradora inicial.
-- `INITIAL_ADMIN_NAME`: nombre mostrado (opcional).
-- `CORS_ORIGINS`: origen del frontend publicado; por ejemplo, el dominio de Cloudflare Pages.
-
-En PowerShell, la cadena de conexión se configura con `$env:ConnectionStrings__DefaultConnection = "..."`. En Cloudflare Pages se configura el origen público del frontend en `CORS_ORIGINS` en Render. Configura las variables en el panel del servicio de backend, nunca en Angular. El esquema y los roles se crean al iniciar la API. Cambiar de SQLite a Supabase no copia automáticamente los registros locales: habría que exportarlos e importarlos aparte.
-
-En despliegue, usa HTTPS y variables del entorno de producción. No publiques los valores de la cadena PostgreSQL ni de `AUTH_SIGNING_KEY`.
+Abre `http://localhost:4200`. También puedes usar el build ya compilado desde `http://localhost:5254` mientras la API esté iniciada. Entra en `/admin` para dar de alta obras y trabajadores. El trabajador inicia sesión y ficha desde la página principal; la obra se elige de una lista de obras activas.
 
 ## Roles y API
 

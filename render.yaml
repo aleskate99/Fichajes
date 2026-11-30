@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: fichappjes-reco-duero
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: DATABASE_PROVIDER
+        value: postgres
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: AUTH_SIGNING_KEY
+        generateValue: true
+      - key: INITIAL_ADMIN_EMAIL
+        sync: false
+      - key: INITIAL_ADMIN_PASSWORD
+        sync: false
+      - key: INITIAL_ADMIN_NAME
+        value: Administrador Reco Duero
