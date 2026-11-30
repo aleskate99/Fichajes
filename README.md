@@ -1,47 +1,59 @@
-﻿# Fichajes
+# Fichappjes
 
-Aplicación web para el registro de entrada y salida de empleados. Proyecto de aprendizaje para portfolio.
+Aplicación web para registrar entradas y salidas de empleados. El MVP usa Angular y una API ASP.NET Core con datos en memoria.
 
-## Stack previsto
+## Requisitos
 
-- Frontend: Angular, componentes standalone y TypeScript estricto.
-- Backend: ASP.NET Core Web API con minimal APIs.
-- Datos del MVP: almacenamiento en memoria.
+- Node.js compatible con Angular (la instalación actual, Node 26, funciona con Angular 22).
+- .NET SDK 10.
 
-## Estructura
+## Arranque local
 
-```text
-frontend/   Aplicación Angular
-backend/    API ASP.NET Core y tests xUnit
-```
+Abre dos terminales en la raíz del repositorio.
 
-## Requisitos de desarrollo
-
-- Node.js LTS y npm.
-- .NET SDK LTS.
-- Angular CLI (`npm install -g @angular/cli`).
-
-## Comandos previstos
-
-Desde `frontend/`:
+Terminal 1 — API:
 
 ```powershell
-npm install
-npm start
-npm run build
-npm test -- --watch=false
+dotnet run --project backend
 ```
 
-Desde `backend/`:
+La API escucha en `http://localhost:5254`.
+
+Terminal 2 — frontend:
 
 ```powershell
-dotnet restore
-dotnet build
-dotnet test
+cd frontend
+npm.cmd start
 ```
 
-Los comandos se ajustarán a los scripts generados para cada proyecto.
+Abre `http://localhost:4200`. El servidor Angular reenvía `/api` a la API local. En PowerShell se usa `npm.cmd` para evitar el bloqueo local de scripts `npm.ps1`.
 
-## Configuración
+Escribe el nombre del empleado, registra la entrada y usa los controles para iniciar o terminar una pausa. El contador muestra el tiempo efectivo trabajado y el resumen acumula el tiempo de trabajo y descanso del día. La salida cierra automáticamente una pausa que siga abierta. El historial se carga desde la API.
 
-La URL base de la API se configura en los entornos de Angular. El backend lee el puerto y los orígenes CORS desde variables de entorno. No guardar secretos en el repositorio.
+Los registros se conservan en memoria y se pierden al reiniciar el backend; aún no hay autenticación ni base de datos.
+
+## API de asistencia
+
+- `GET /api/attendance?employeeName=...`: historial del empleado.
+- `POST /api/attendance/clock-in`: iniciar jornada.
+- `POST /api/attendance/break-start`: iniciar pausa.
+- `POST /api/attendance/break-end`: reanudar jornada.
+- `POST /api/attendance/clock-out`: terminar jornada.
+
+## Comprobaciones
+
+Frontend, desde `frontend/`:
+
+```powershell
+npm.cmd run build
+npm.cmd test -- --watch=false
+```
+
+Backend, desde la raíz:
+
+```powershell
+dotnet restore backend
+dotnet build backend
+```
+
+La variable `CORS_ORIGINS` permite configurar los orígenes permitidos en despliegues, separados por comas. En desarrollo local se permite `http://localhost:4200`.
