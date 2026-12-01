@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 
 public static class DatabaseInitializer
 {
@@ -9,7 +11,30 @@ public static class DatabaseInitializer
     {
         await using var scope = app.Services.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await database.Database.EnsureCreatedAsync();
+        var schemaCreated = await database.Database.EnsureCreatedAsync();
+        if (!schemaCreated && database.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
+        {
+            var connection = database.Database.GetDbConnection();
+            var closeConnection = connection.State != System.Data.ConnectionState.Open;
+            if (closeConnection)
+                await connection.OpenAsync();
+
+            bool hasIdentitySchema;
+            try
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = "SELECT to_regclass('public.\"AspNetRoles\"') IS NOT NULL";
+                hasIdentitySchema = (bool)(await command.ExecuteScalarAsync())!;
+            }
+            finally
+            {
+                if (closeConnection)
+                    await connection.CloseAsync();
+            }
+
+            if (!hasIdentitySchema)
+                await database.Database.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+        }
 
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         foreach (var role in Roles)
