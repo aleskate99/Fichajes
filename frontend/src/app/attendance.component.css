@@ -1,1 +1,54 @@
 :host { display: block; }
+
+.password-dialog-backdrop { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; overflow-y: auto; background: rgb(20 30 48 / 48%); padding: 20px; }
+.password-dialog { width: min(100%, 470px); border: 1px solid #e3e9f2; border-radius: 18px; background: #fff; padding: 25px; box-shadow: 0 24px 70px rgb(20 30 48 / 25%); }
+.password-dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.password-dialog-heading .eyebrow { margin: 0 0 8px; color: #2857c6; font-size: 10px; font-weight: 750; letter-spacing: 1px; }
+.password-dialog-heading h2 { margin: 0; color: #1b2b4a; font-size: 22px; letter-spacing: -.5px; }
+.password-dialog-close { width: 36px; height: 36px; border: 1px solid #e3e9f2; border-radius: 9px; background: #fff; color: #53627a; font-size: 24px; cursor: pointer; }
+.password-dialog-close:disabled { opacity: .5; cursor: wait; }
+.password-dialog-copy { margin: 10px 0 20px; color: #718098; font-size: 13px; }
+.password-form { display: grid; gap: 9px; }
+.password-form label { margin-top: 5px; color: #33415b; font-size: 12px; font-weight: 650; }
+.password-form label span { color: #8490a2; font-size: 10px; font-weight: 400; }
+.password-form input { min-height: 46px; border: 1px solid #dce3ee; border-radius: 9px; background: #fbfcfe; padding: 11px 12px; color: #273752; font: inherit; font-size: 14px; }
+.password-form input:focus { outline: 3px solid rgb(57 116 221 / 15%); border-color: #3974dd; }
+.password-form-error { margin: 3px 0; color: #a53d39; font-size: 12px; }
+.password-form-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 10px; }
+
+@media (max-width: 600px) {
+  .password-dialog { padding: 21px 18px; }
+  .password-form-actions { flex-direction: column-reverse; }
+}
+
+.history-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 18px 0 8px; }
+.history-filters label { display: grid; gap: 5px; color: #718098; font-size: 11px; font-weight: 650; }
+.history-filters input { min-height: 36px; border: 1px solid #dce3ee; border-radius: 8px; background: #fbfcfe; padding: 6px 9px; color: #273752; font: inherit; font-size: 12px; }
+.history-filters input:focus { outline: 3px solid rgb(57 116 221 / 15%); border-color: #3974dd; }
+.history-clear, .history-more { border: 0; background: transparent; color: #2857c6; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.history-clear { min-height: 36px; padding: 0 4px; }
+.history-more { display: block; margin: 12px auto 0; padding: 8px 12px; }
+.history-period-summary { margin: 9px 0 4px; color: #718098; font-size: 12px; }
+.history-filter-error { margin: 10px 0; color: #a53d39; font-size: 12px; }
+
+.weekly-goal-card { border: 1px solid #e8edf4; border-radius: 15px; background: #fff; padding: 18px; }
+.weekly-goal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.weekly-goal-heading .eyebrow { margin-bottom: 6px; }
+.goal-icon { color: #3974dd; font-size: 23px; }
+.weekly-goal-values { display: flex; align-items: baseline; gap: 7px; margin-top: 20px; }
+.weekly-goal-values strong { color: #1b2b4a; font-size: 25px; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+.weekly-goal-values b { margin-left: auto; color: #2857c6; }
+.weekly-goal-track { overflow: hidden; height: 8px; margin-top: 10px; border-radius: 10px; background: #edf1f7; }
+.weekly-goal-track span { display: block; height: 100%; background: #3974dd; }
+.weekly-goal-note { margin: 10px 0 0; color: #718098; font-size: 11px; }
+.weekly-goal-actions { display: flex; gap: 14px; margin-top: 12px; }
+.goal-text-button { width: fit-content; border: 0; background: transparent; padding: 4px 0; color: #2857c6; font: inherit; font-size: 11px; cursor: pointer; }
+.goal-remove { color: #7d8798; }
+.weekly-goal-form { display: grid; gap: 8px; margin-top: 16px; }
+.weekly-goal-form label { color: #33415b; font-size: 11px; font-weight: 650; }
+.weekly-goal-input-row { display: flex; gap: 8px; }
+.weekly-goal-input-row input { width: 100%; min-width: 0; min-height: 42px; border: 1px solid #dce3ee; border-radius: 9px; padding: 9px 10px; font: inherit; }
+.weekly-goal-input-row input:focus { outline: 3px solid rgb(57 116 221 / 15%); border-color: #3974dd; }
+.weekly-goal-input-row .button { flex: 0 0 auto; min-height: 42px; padding-inline: 14px; }
+.weekly-goal-form small { color: #8490a2; font-size: 10px; }
+.goal-setup-button { width: 100%; margin-top: 13px; }

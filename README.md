@@ -70,7 +70,7 @@ Abre `http://localhost:4200`. También puedes usar el build ya compilado desde `
 - `POST /api/attendance/clock-in`, `clock-out`, `break-start` y `break-end`: operaciones de fichaje asociadas a la identidad del token.
 - `GET /api/health`: estado de la API.
 
-El token de acceso dura ocho horas. No hay recuperación de contraseña por correo todavía; el administrador puede crear otra cuenta para el trabajador si pierde el acceso.
+El token de acceso dura ocho horas. Antes de iniciar sesión se puede solicitar un enlace de restablecimiento de un solo uso, válido durante una hora. En producción, configura `SMTP__Host=smtp.gmail.com`, `SMTP__Port=587`, `SMTP__Username` con la cuenta de Gmail, `SMTP__Password` con una contraseña de aplicación de Google y `APP_PUBLIC_URL` con la URL pública de la aplicación. `SMTP__FromAddress` es opcional; si se omite, se usa la cuenta SMTP. No guardes estas credenciales en Git. La meta semanal de horas se personaliza por trabajador y queda guardada en el navegador de ese dispositivo.
 
 ## Comprobaciones
 

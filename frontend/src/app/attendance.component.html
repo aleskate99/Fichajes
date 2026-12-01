@@ -6,9 +6,31 @@
     <div class="user-nav">
       <span class="workspace-label"><span class="nav-dot" aria-hidden="true"></span> ZAMORA <strong>·</strong> {{ employeeName() }}</span>
       @if (isAdmin()) { <a class="nav-link" routerLink="/admin">Administración</a> }
+      <button type="button" class="text-button" (click)="openPasswordForm()">Cambiar contraseña</button>
       <button type="button" class="text-button" (click)="logout()">Cerrar sesión</button>
     </div>
   </header>
+
+  @if (passwordNotice()) { <p class="admin-message admin-notice" role="status">{{ passwordNotice() }}</p> }
+  @if (passwordFormOpen()) {
+    <div class="password-dialog-backdrop" (click)="closePasswordForm()">
+      <section class="password-dialog" role="dialog" aria-modal="true" aria-labelledby="password-dialog-title" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closePasswordForm()">
+        <div class="password-dialog-heading"><div><p class="eyebrow">SEGURIDAD DE LA CUENTA</p><h2 id="password-dialog-title">Cambiar contraseña</h2></div><button class="password-dialog-close" type="button" aria-label="Cerrar" (click)="closePasswordForm()" [disabled]="passwordBusy()">×</button></div>
+        <p class="password-dialog-copy">Confirma tu contraseña actual y elige una nueva.</p>
+        <form class="password-form" #passwordForm="ngForm" (ngSubmit)="changePassword(currentPassword.value, newPassword.value)">
+          <label for="current-password">Contraseña actual</label>
+          <input #currentPassword id="current-password" name="currentPassword" type="password" autocomplete="current-password" required autofocus />
+          <label for="new-password">Nueva contraseña <span>(mín. 10 caracteres, mayúscula, minúscula, número y símbolo)</span></label>
+          <input #newPassword id="new-password" name="newPassword" type="password" autocomplete="new-password" required minlength="10" pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{10,}" />
+          <label for="confirm-password">Repite la nueva contraseña</label>
+          <input #confirmPassword id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" required />
+          @if (newPassword.value && confirmPassword.value && newPassword.value !== confirmPassword.value) { <p class="password-form-error" role="alert">Las contraseñas nuevas no coinciden.</p> }
+          @if (passwordError()) { <p class="password-form-error" role="alert">{{ passwordError() }}</p> }
+          <div class="password-form-actions"><button class="button button-secondary" type="button" (click)="closePasswordForm()" [disabled]="passwordBusy()">Cancelar</button><button class="button button-primary" type="submit" [disabled]="passwordBusy() || passwordForm.invalid || newPassword.value !== confirmPassword.value">{{ passwordBusy() ? 'Guardando…' : 'Guardar contraseña' }}</button></div>
+        </form>
+      </section>
+    </div>
+  }
 
   <section class="welcome">
     <p class="eyebrow">RECO DUERO <span> / </span> CONTROL DE JORNADA</p>
@@ -70,22 +92,55 @@
         <div class="summary-row"><span>Descanso acumulado</span><strong>{{ formatDuration(todayBreakSeconds()) }}</strong></div>
       </article>
 
+      <article class="weekly-goal-card" aria-labelledby="weekly-goal-title">
+        <div class="weekly-goal-heading"><div><p class="eyebrow">PERSONALIZACIÓN</p><h2 id="weekly-goal-title">Mi objetivo semanal</h2></div><span class="goal-icon" aria-hidden="true">◎</span></div>
+        @if (weeklyGoalHours() !== null && !weeklyGoalEditorOpen()) {
+          <div class="weekly-goal-values"><strong>{{ formatDuration(weekWorkedSeconds()) }}</strong><span>de {{ weeklyGoalHours() }} h</span><b>{{ weeklyGoalProgress() }}%</b></div>
+          <div class="weekly-goal-track" role="progressbar" aria-label="Avance del objetivo semanal" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="weeklyGoalProgress()"><span [style.width.%]="weeklyGoalProgress()"></span></div>
+          <p class="weekly-goal-note">Horas trabajadas desde el lunes. La meta se guarda en este dispositivo.</p>
+          <div class="weekly-goal-actions"><button type="button" class="goal-text-button" (click)="openWeeklyGoalEditor()">Cambiar objetivo</button><button type="button" class="goal-text-button goal-remove" (click)="removeWeeklyGoal()">Quitar</button></div>
+        } @else if (weeklyGoalEditorOpen()) {
+          <form class="weekly-goal-form" (ngSubmit)="saveWeeklyGoal()">
+            <label for="weekly-goal-hours">Horas objetivo por semana</label>
+            <div class="weekly-goal-input-row"><input id="weekly-goal-hours" type="number" min="1" max="80" step="0.5" required [value]="weeklyGoalDraft()" (input)="weeklyGoalDraft.set($any($event.target).value)" aria-describedby="weekly-goal-hint" /><button class="button button-primary" type="submit">Guardar</button></div>
+            <small id="weekly-goal-hint">Entre 1 y 80 horas. Puedes usar incrementos de media hora.</small>
+            <button type="button" class="goal-text-button" (click)="weeklyGoalEditorOpen.set(false)">Cancelar</button>
+          </form>
+        } @else {
+          <p class="weekly-goal-note">Define una referencia personal para seguir tus horas trabajadas cada semana.</p>
+          <button type="button" class="button button-secondary goal-setup-button" (click)="openWeeklyGoalEditor()">Configurar mi objetivo</button>
+        }
+      </article>
+
       <article class="history-card">
         <div class="history-heading">
           <div><p class="eyebrow">ACTIVIDAD RECIENTE</p><h2>Últimos registros</h2></div>
           <div class="history-actions">
-            <button class="export-button" type="button" (click)="exportHistory()" [disabled]="!records().length" aria-label="Descargar el historial en CSV">Descargar CSV <span aria-hidden="true">↓</span></button>
+            <button class="export-button" type="button" (click)="exportHistory()" [disabled]="!filteredHistory().length" aria-label="Descargar los registros filtrados en CSV">Descargar CSV <span aria-hidden="true">↓</span></button>
             <button class="refresh-button" type="button" (click)="loadRecords()" aria-label="Actualizar fichajes">↻</button>
           </div>
         </div>
-        @if (records().length) {
+        <div class="history-filters" aria-label="Filtrar historial por fechas">
+          <label>Desde <input type="date" [value]="historyFrom()" (change)="setHistoryFrom($any($event.target).value)" /></label>
+          <label>Hasta <input type="date" [value]="historyTo()" (change)="setHistoryTo($any($event.target).value)" /></label>
+          @if (historyFrom() || historyTo()) { <button type="button" class="history-clear" (click)="clearHistoryFilters()">Limpiar fechas</button> }
+        </div>
+        @if (historyFrom() && historyTo() && historyFrom() > historyTo()) {
+          <p class="history-filter-error" role="alert">La fecha inicial debe ser anterior o igual a la fecha final.</p>
+        } @else if (filteredHistory().length) {
+          <p class="history-period-summary">{{ filteredHistory().length }} {{ filteredHistory().length === 1 ? 'registro' : 'registros' }} · {{ formatDuration(historyWorkedSeconds()) }} trabajadas en el periodo</p>
           <ul class="record-list">
-            @for (record of records().slice(0, 5); track record.id) {
+            @for (record of visibleHistory(); track record.id) {
               <li><span class="record-indicator" [class.record-closed]="!!record.clockOut"></span><span class="record-copy"><strong>{{ record.clockIn | date: 'd MMM, HH:mm' }}</strong><small>{{ record.siteName }} · {{ record.clockOut ? 'Completada' : record.breakStartedAt ? 'En pausa' : 'En curso' }}</small></span><span class="record-duration">{{ formatDuration(record.breakDurationSeconds) }} pausa</span></li>
             }
           </ul>
+          @if (!showAllHistory() && !historyFrom() && !historyTo() && filteredHistory().length > 5) {
+            <button type="button" class="history-more" (click)="showAllHistory.set(true)">Ver los {{ filteredHistory().length }} registros</button>
+          } @else if (showAllHistory() && !historyFrom() && !historyTo()) {
+            <button type="button" class="history-more" (click)="showAllHistory.set(false)">Mostrar solo los cinco últimos</button>
+          }
         } @else {
-          <div class="empty-state"><span aria-hidden="true">✳</span><p>Tu actividad aparecerá aquí al registrar el primer fichaje.</p></div>
+          <div class="empty-state"><span aria-hidden="true">✳</span><p>{{ historyFrom() || historyTo() ? 'No hay registros en el periodo seleccionado.' : 'Tu actividad aparecerá aquí al registrar el primer fichaje.' }}</p></div>
         }
       </article>
     </aside>

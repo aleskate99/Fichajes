@@ -1,7 +1,7 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Worksite } from './attendance.service';
+import { AttendanceRecord, Worksite } from './attendance.service';
 
 export interface WorkerAccount {
   id: string;
@@ -33,6 +33,26 @@ export class AdminService {
 
   getWorkers(): Observable<WorkerAccount[]> {
     return this.http.get<WorkerAccount[]>('/api/admin/workers');
+  }
+
+  getAttendance(filters: { from: string; to: string; workerId: string; worksiteId: string }): Observable<AttendanceRecord[]> {
+    let params = new HttpParams();
+    if (filters.from) {
+      const start = new Date(`${filters.from}T00:00:00`);
+      params = params.set('from', start.toISOString());
+    }
+    if (filters.to) {
+      const endExclusive = new Date(`${filters.to}T00:00:00`);
+      endExclusive.setDate(endExclusive.getDate() + 1);
+      params = params.set('to', endExclusive.toISOString());
+    }
+    if (filters.workerId) params = params.set('workerId', filters.workerId);
+    if (filters.worksiteId) params = params.set('worksiteId', filters.worksiteId);
+    return this.http.get<AttendanceRecord[]>('/api/admin/attendance', { params });
+  }
+
+  getCurrentAttendance(): Observable<AttendanceRecord[]> {
+    return this.http.get<AttendanceRecord[]>('/api/admin/attendance/current');
   }
 
   createWorker(email: string, fullName: string, password: string): Observable<WorkerAccount> {

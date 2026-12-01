@@ -1,3 +1,4 @@
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
@@ -5,10 +6,11 @@ import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { AdminService, WorkerAccount } from './admin.service';
 import { AuthService } from './auth.service';
-import { Worksite } from './attendance.service';
+import { attendanceCsvFilename, buildAttendanceCsv } from './attendance-export';
+import { AttendanceRecord, Worksite } from './attendance.service';
 
 @Component({
-  imports: [FormsModule, RouterLink],
+  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink],
   selector: 'app-admin',
   templateUrl: './admin.component.html',
   styleUrl: './admin.component.css',
@@ -19,8 +21,19 @@ export class AdminComponent {
   private readonly router = inject(Router);
   readonly worksites = signal<Worksite[]>([]);
   readonly workers = signal<WorkerAccount[]>([]);
+  readonly attendanceRecords = signal<AttendanceRecord[]>([]);
+  readonly currentAttendance = signal<AttendanceRecord[]>([]);
+  readonly currentAttendanceBusy = signal(false);
+  readonly currentAttendanceError = signal('');
+  readonly attendanceFrom = signal(AdminComponent.localDateValue(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
+  readonly attendanceTo = signal(AdminComponent.localDateValue(new Date()));
+  readonly attendanceWorkerId = signal('');
+  readonly attendanceWorksiteId = signal('');
+  readonly attendanceBusy = signal(false);
+  readonly attendanceError = signal('');
   readonly workerSearch = signal('');
   readonly activeWorkers = computed(() => this.workers().filter((worker) => worker.isActive).length);
+  readonly workersOnBreak = computed(() => this.currentAttendance().filter((record) => !!record.breakStartedAt).length);
   readonly filteredWorkers = computed(() => {
     const query = this.workerSearch().trim().toLocaleLowerCase('es');
     return this.workers().filter((worker) =>
@@ -33,6 +46,8 @@ export class AdminComponent {
 
   constructor() {
     this.reload();
+    this.loadAttendance();
+    this.loadCurrentAttendance();
   }
 
   reload(): void {
@@ -44,6 +59,77 @@ export class AdminComponent {
       next: (workers) => this.workers.set(workers),
       error: (error: HttpErrorResponse) => this.showError(error),
     });
+  }
+
+  loadAttendance(): void {
+    const from = this.attendanceFrom();
+    const to = this.attendanceTo();
+    if (from && to && from > to) {
+      this.attendanceError.set('La fecha inicial no puede ser posterior a la fecha final.');
+      return;
+    }
+
+    this.attendanceBusy.set(true);
+    this.attendanceError.set('');
+    this.admin.getAttendance({
+      from,
+      to,
+      workerId: this.attendanceWorkerId(),
+      worksiteId: this.attendanceWorksiteId(),
+    }).subscribe({
+      next: (records) => {
+        this.attendanceRecords.set(records);
+        this.attendanceBusy.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.attendanceError.set(error.error?.message ?? 'No se pudieron cargar los fichajes.');
+        this.attendanceBusy.set(false);
+      },
+    });
+  }
+
+  loadCurrentAttendance(): void {
+    if (this.currentAttendanceBusy()) return;
+    this.currentAttendanceBusy.set(true);
+    this.currentAttendanceError.set('');
+    this.admin.getCurrentAttendance().subscribe({
+      next: (records) => {
+        this.currentAttendance.set(records);
+        this.currentAttendanceBusy.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.currentAttendanceError.set(error.error?.message ?? 'No se pudo cargar la jornada actual.');
+        this.currentAttendanceBusy.set(false);
+      },
+    });
+  }
+
+  exportAttendance(): void {
+    const records = this.attendanceRecords();
+    if (!records.length) return;
+    const blob = new Blob([buildAttendanceCsv(records)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = attendanceCsvFilename('equipo');
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  workedTime(record: AttendanceRecord): string {
+    const end = record.clockOut ? Date.parse(record.clockOut) : Date.now();
+    const activeBreak = record.breakStartedAt && !record.clockOut
+      ? Math.max(0, (end - Date.parse(record.breakStartedAt)) / 1000)
+      : 0;
+    const seconds = Math.max(0, Math.floor((end - Date.parse(record.clockIn)) / 1000
+      - record.breakDurationSeconds - activeBreak));
+    const hours = Math.floor(seconds / 3600).toString().padStart(2, '0');
+    const minutes = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0');
+    return `${hours}:${minutes}`;
+  }
+
+  attendanceStatus(record: AttendanceRecord): string {
+    return record.clockOut ? 'Completada' : record.breakStartedAt ? 'En pausa' : 'En curso';
   }
 
   createWorksite(form: NgForm): void {
@@ -114,5 +200,12 @@ export class AdminComponent {
 
   private showError(error: HttpErrorResponse): void {
     this.error.set(error.error?.message ?? error.error?.errors?.join(' ') ?? 'No se pudo completar la operación.');
+  }
+
+  private static localDateValue(date: Date): string {
+    const year = date.getFullYear();
+    const month = (date.getMonth() + 1).toString().padStart(2, '0');
+    const day = date.getDate().toString().padStart(2, '0');
+    return `${year}-${month}-${day}`;
   }
 }

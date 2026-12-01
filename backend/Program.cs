@@ -81,7 +81,12 @@ builder.Services
     })
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<AppDbContext>()
-    .AddSignInManager();
+    .AddSignInManager()
+    .AddDefaultTokenProviders();
+builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
+    options.TokenLifespan = TimeSpan.FromHours(1));
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -153,6 +158,65 @@ auth.MapPost("/login", async (
     });
 });
 
+auth.MapPost("/forgot-password", async (
+    ForgotPasswordRequest request,
+    UserManager<ApplicationUser> users,
+    IEmailSender emailSender,
+    IConfiguration configuration,
+    ILoggerFactory loggerFactory) =>
+{
+    var accepted = Results.Ok(new
+    {
+        message = "Si existe una cuenta activa con ese correo, recibirás un enlace para restablecer la contraseña."
+    });
+
+    if (!emailSender.IsConfigured)
+        return Results.Problem("El restablecimiento por correo todavía no está configurado.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    var email = request.Email?.Trim();
+    if (string.IsNullOrWhiteSpace(email)) return accepted;
+
+    var user = await users.FindByEmailAsync(email);
+    if (user is null || !user.IsActive || string.IsNullOrWhiteSpace(user.Email)) return accepted;
+
+    var token = await users.GeneratePasswordResetTokenAsync(user);
+    var fallbackPublicUrl = app.Environment.IsDevelopment()
+        ? "http://127.0.0.1:4200"
+        : "https://fichappjes-reco-duero-931v.onrender.com";
+    var publicUrl = (configuration["APP_PUBLIC_URL"] ?? fallbackPublicUrl).TrimEnd('/');
+    var resetUrl = $"{publicUrl}/reset-password?email={Uri.EscapeDataString(user.Email)}&token={Uri.EscapeDataString(token)}";
+    try
+    {
+        await emailSender.SendPasswordResetAsync(user.Email, resetUrl, CancellationToken.None);
+    }
+    catch (Exception exception)
+    {
+        loggerFactory.CreateLogger("PasswordReset").LogError(exception, "No se pudo enviar un correo de restablecimiento.");
+    }
+
+    return accepted;
+});
+
+auth.MapPost("/reset-password", async (
+    ResetPasswordRequest request,
+    UserManager<ApplicationUser> users) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Email)
+        || string.IsNullOrWhiteSpace(request.Token)
+        || string.IsNullOrWhiteSpace(request.NewPassword))
+        return Results.BadRequest(new { message = "El enlace no es válido o ha caducado. Solicita uno nuevo." });
+
+    var user = await users.FindByEmailAsync(request.Email.Trim());
+    if (user is null || !user.IsActive)
+        return Results.BadRequest(new { message = "El enlace no es válido o ha caducado. Solicita uno nuevo." });
+
+    var result = await users.ResetPasswordAsync(user, request.Token, request.NewPassword);
+    if (!result.Succeeded)
+        return Results.BadRequest(new { message = "No se pudo restablecer la contraseña. Comprueba los requisitos o solicita un enlace nuevo." });
+
+    return Results.Ok(new { message = "Contraseña restablecida. Ya puedes iniciar sesión." });
+});
+
 auth.MapGet("/me", (ClaimsPrincipal principal) => Results.Ok(new
 {
     id = principal.FindFirstValue("sub"),
@@ -160,6 +224,24 @@ auth.MapGet("/me", (ClaimsPrincipal principal) => Results.Ok(new
     email = principal.FindFirstValue("email"),
     roles = principal.FindAll("role").Select(claim => claim.Value).ToArray()
 })).RequireAuthorization();
+
+auth.MapPost("/change-password", async (
+    ChangePasswordRequest request,
+    ClaimsPrincipal principal,
+    UserManager<ApplicationUser> users) =>
+{
+    var userId = principal.FindFirstValue("sub");
+    if (userId is null) return Results.Unauthorized();
+
+    var user = await users.FindByIdAsync(userId);
+    if (user is null || !user.IsActive) return Results.Unauthorized();
+
+    var result = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+    if (!result.Succeeded)
+        return Results.BadRequest(new { message = "No se pudo cambiar la contraseña. Comprueba la actual y que la nueva cumpla los requisitos." });
+
+    return Results.NoContent();
+}).RequireAuthorization();
 
 var worksites = app.MapGroup("/api/worksites").RequireAuthorization();
 worksites.MapGet("", async (AppDbContext database) =>
@@ -245,6 +327,60 @@ admin.MapGet("/workers", async (UserManager<ApplicationUser> users) =>
         response.Add(new WorkerResponse(worker.Id, worker.FullName, worker.Email ?? "", worker.IsActive, roles.ToArray()));
     }
     return Results.Ok(response);
+});
+
+admin.MapGet("/attendance", async (
+    DateTimeOffset? from,
+    DateTimeOffset? to,
+    string? workerId,
+    int? worksiteId,
+    AppDbContext database) =>
+{
+    if (from is not null && to is not null && from > to)
+        return Results.BadRequest(new { message = "La fecha inicial no puede ser posterior a la fecha final." });
+
+    IQueryable<AttendanceRecord> query = database.AttendanceRecords.AsNoTracking()
+        .Include(record => record.Worksite);
+    if (from is not null)
+        query = query.Where(record => record.ClockIn >= from.Value.UtcDateTime);
+    if (to is not null)
+        query = query.Where(record => record.ClockIn < to.Value.UtcDateTime);
+    if (!string.IsNullOrWhiteSpace(workerId))
+        query = query.Where(record => record.EmployeeId == workerId);
+    if (worksiteId is not null)
+        query = query.Where(record => record.WorksiteId == worksiteId.Value);
+
+    var records = await query.OrderByDescending(record => record.ClockIn)
+        .Select(record => new AttendanceResponse(
+            record.Id,
+            record.EmployeeId,
+            record.EmployeeName,
+            record.Worksite!.Name,
+            record.ClockIn,
+            record.ClockOut,
+            record.BreakStartedAt,
+            record.BreakDurationSeconds))
+        .ToArrayAsync();
+    return Results.Ok(records);
+});
+
+admin.MapGet("/attendance/current", async (AppDbContext database) =>
+{
+    var records = await database.AttendanceRecords.AsNoTracking()
+        .Include(record => record.Worksite)
+        .Where(record => record.ClockOut == null)
+        .OrderBy(record => record.ClockIn)
+        .Select(record => new AttendanceResponse(
+            record.Id,
+            record.EmployeeId,
+            record.EmployeeName,
+            record.Worksite!.Name,
+            record.ClockIn,
+            record.ClockOut,
+            record.BreakStartedAt,
+            record.BreakDurationSeconds))
+        .ToArrayAsync();
+    return Results.Ok(records);
 });
 
 admin.MapPost("/workers", async (
@@ -430,6 +566,9 @@ static async Task<AttendanceResponse> ToResponseAsync(AttendanceRecord record, A
 }
 
 record LoginRequest(string Email, string Password);
+record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+record ForgotPasswordRequest(string Email);
+record ResetPasswordRequest(string Email, string Token, string NewPassword);
 record WorksiteRequest(string Name, string? Location);
 record WorksiteUpdateRequest(string? Name, string? Location, bool? IsActive);
 record WorkerCreateRequest(string Email, string FullName, string Password);

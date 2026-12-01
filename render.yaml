@@ -21,3 +21,17 @@ services:
         sync: false
       - key: INITIAL_ADMIN_NAME
         value: Administrador Reco Duero
+      - key: APP_PUBLIC_URL
+        value: https://fichappjes-reco-duero-931v.onrender.com
+      - key: SMTP__Host
+        value: smtp.gmail.com
+      - key: SMTP__Port
+        value: "587"
+      - key: SMTP__Username
+        sync: false
+      - key: SMTP__Password
+        sync: false
+      - key: SMTP__FromAddress
+        sync: false
+      - key: SMTP__FromName
+        value: Reco Duero

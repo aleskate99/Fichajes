@@ -12,8 +12,69 @@
     <p class="subtitle">Gestiona las obras activas y los accesos del equipo.</p>
   </section>
 
+  <section class="admin-card live-attendance" aria-labelledby="live-attendance-title">
+    <div class="admin-card-heading">
+      <div><p class="eyebrow">EN ESTE MOMENTO</p><h2 id="live-attendance-title">Jornadas abiertas</h2><p class="section-description">Personas que han fichado entrada y todavía no han registrado la salida.</p></div>
+      <div class="live-attendance-actions"><span class="count-badge">{{ currentAttendance().length }} activas</span><button type="button" class="refresh-button" (click)="loadCurrentAttendance()" [disabled]="currentAttendanceBusy()" aria-label="Actualizar jornadas abiertas">↻</button></div>
+    </div>
+    @if (currentAttendanceError()) { <p class="admin-message admin-error" role="alert">{{ currentAttendanceError() }}</p> }
+    @if (currentAttendance().length) {
+      <ul class="live-attendance-list">
+        @for (record of currentAttendance(); track record.id) {
+          <li>
+            <span class="live-indicator" [class.live-indicator-break]="!!record.breakStartedAt"></span>
+            <span class="live-person"><strong>{{ record.employeeName }}</strong><small>{{ record.siteName }}</small></span>
+            <span class="live-entry"><small>Entrada</small><strong>{{ record.clockIn | date: 'HH:mm' }}</strong></span>
+            <span class="report-status" [class.live-break-status]="!!record.breakStartedAt">{{ attendanceStatus(record) }}</span>
+          </li>
+        }
+      </ul>
+    } @else if (!currentAttendanceBusy() && !currentAttendanceError()) {
+      <p class="live-empty">No hay ninguna jornada abierta ahora.</p>
+    }
+    @if (currentAttendance().length) { <p class="live-summary">{{ workersOnBreak() }} {{ workersOnBreak() === 1 ? 'persona está' : 'personas están' }} en pausa.</p> }
+  </section>
+
   @if (error()) { <p class="admin-message admin-error" role="alert">{{ error() }}</p> }
   @if (notice()) { <p class="admin-message admin-notice" role="status">{{ notice() }}</p> }
+
+  <section class="admin-card attendance-report" aria-labelledby="attendance-report-title">
+    <div class="admin-card-heading report-heading">
+      <div><p class="eyebrow">CONTROL HORARIO</p><h2 id="attendance-report-title">Fichajes del equipo</h2><p class="section-description">Consulta y exporta los registros por periodo, persona y obra.</p></div>
+      <button class="export-button" type="button" (click)="exportAttendance()" [disabled]="!attendanceRecords().length || attendanceBusy()">Descargar CSV <span aria-hidden="true">↓</span></button>
+    </div>
+
+    <form class="attendance-filters" (ngSubmit)="loadAttendance()">
+      <div class="report-field"><label for="attendance-from">Desde</label><input id="attendance-from" name="from" type="date" [value]="attendanceFrom()" (input)="attendanceFrom.set($any($event.target).value)" /></div>
+      <div class="report-field"><label for="attendance-to">Hasta</label><input id="attendance-to" name="to" type="date" [value]="attendanceTo()" (input)="attendanceTo.set($any($event.target).value)" /></div>
+      <div class="report-field"><label for="attendance-worker">Trabajador</label><select id="attendance-worker" name="worker" [value]="attendanceWorkerId()" (change)="attendanceWorkerId.set($any($event.target).value)"><option value="">Todos</option>@for (worker of workers(); track worker.id) { <option [value]="worker.id">{{ worker.fullName }}</option> }</select></div>
+      <div class="report-field"><label for="attendance-worksite">Obra</label><select id="attendance-worksite" name="worksite" [value]="attendanceWorksiteId()" (change)="attendanceWorksiteId.set($any($event.target).value)"><option value="">Todas</option>@for (worksite of worksites(); track worksite.id) { <option [value]="worksite.id">{{ worksite.name }}</option> }</select></div>
+      <button class="button button-primary report-submit" type="submit" [disabled]="attendanceBusy() || (!!attendanceFrom() && !!attendanceTo() && attendanceFrom() > attendanceTo())">{{ attendanceBusy() ? 'Buscando…' : 'Filtrar' }}</button>
+    </form>
+
+    @if (attendanceError()) { <p class="admin-message admin-error" role="alert">{{ attendanceError() }}</p> }
+    <div class="report-results-heading"><strong>{{ attendanceRecords().length }} {{ attendanceRecords().length === 1 ? 'registro' : 'registros' }}</strong>@if (attendanceBusy()) { <span role="status">Actualizando resultados…</span> }</div>
+    <div class="attendance-table-wrap">
+      <table class="attendance-table">
+        <thead><tr><th>Trabajador</th><th>Obra</th><th>Entrada</th><th>Salida</th><th>Pausa</th><th>Tiempo efectivo</th><th>Estado</th></tr></thead>
+        <tbody>
+          @for (record of attendanceRecords(); track record.id) {
+            <tr>
+              <td data-label="Trabajador">{{ record.employeeName }}</td>
+              <td data-label="Obra">{{ record.siteName }}</td>
+              <td data-label="Entrada">{{ record.clockIn | date: 'd MMM yyyy, HH:mm' }}</td>
+              <td data-label="Salida">{{ record.clockOut ? (record.clockOut | date: 'd MMM yyyy, HH:mm') : '—' }}</td>
+              <td data-label="Pausa">{{ record.breakDurationSeconds / 60 | number: '1.0-0' }} min</td>
+              <td data-label="Tiempo efectivo">{{ workedTime(record) }}</td>
+              <td data-label="Estado"><span class="report-status">{{ attendanceStatus(record) }}</span></td>
+            </tr>
+          } @empty {
+            @if (!attendanceBusy()) { <tr><td class="report-empty" colspan="7">No hay fichajes para estos filtros.</td></tr> }
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
 
   <section class="admin-grid">
     <article class="admin-card">
