@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AttendanceRecord, Worksite } from './attendance.service';
+import { AttendanceChangeRequest, AttendanceRecord, Worksite } from './attendance.service';
 
 export interface WorkerAccount {
   id: string;
@@ -53,6 +53,14 @@ export class AdminService {
 
   getCurrentAttendance(): Observable<AttendanceRecord[]> {
     return this.http.get<AttendanceRecord[]>('/api/admin/attendance/current');
+  }
+
+  getAttendanceChangeRequests(): Observable<AttendanceChangeRequest[]> {
+    return this.http.get<AttendanceChangeRequest[]>('/api/admin/attendance-change-requests');
+  }
+
+  reviewAttendanceChangeRequest(id: string, approve: boolean, note: string): Observable<AttendanceChangeRequest> {
+    return this.http.post<AttendanceChangeRequest>(`/api/admin/attendance-change-requests/${id}/review`, { approve, note });
   }
 
   createWorker(email: string, fullName: string, password: string): Observable<WorkerAccount> {

@@ -12,6 +12,10 @@
     <p class="subtitle">Gestiona las obras activas y los accesos del equipo.</p>
   </section>
 
+  @if (staleCurrentAttendance().length) {
+    <aside class="dashboard-alert admin-dashboard-alert" role="alert"><span class="dashboard-alert-icon" aria-hidden="true">!</span><p><strong>{{ staleCurrentAttendance().length }} {{ staleCurrentAttendance().length === 1 ? 'jornada lleva' : 'jornadas llevan' }} más de 12 horas abierta</strong><span>@for (record of staleCurrentAttendance(); track record.id; let last = $last) { {{ record.employeeName }} (entrada {{ record.clockIn | date: 'd MMM, HH:mm' }}){{ last ? '' : ' · ' }} }</span></p></aside>
+  }
+
   <section class="admin-card live-attendance" aria-labelledby="live-attendance-title">
     <div class="admin-card-heading">
       <div><p class="eyebrow">EN ESTE MOMENTO</p><h2 id="live-attendance-title">Jornadas abiertas</h2><p class="section-description">Personas que han fichado entrada y todavía no han registrado la salida.</p></div>
@@ -83,6 +87,42 @@
           }
         </tbody>
       </table>
+    </div>
+  </section>
+
+  <section class="admin-card change-requests-card" aria-labelledby="change-requests-title">
+    <div class="admin-card-heading change-requests-heading">
+      <div><p class="eyebrow">REVISIÓN Y TRAZABILIDAD</p><h2 id="change-requests-title">Incidencias de fichaje</h2><p class="section-description">Aprueba o rechaza correcciones. Cada decisión conserva el motivo y quién la revisó.</p></div>
+      <span class="count-badge">{{ pendingChangeRequestCount() }} pendientes</span>
+    </div>
+    <div class="change-request-list">
+      @for (request of attendanceChangeRequests(); track request.id) {
+        <article class="change-request-item">
+          <div class="change-request-summary">
+            <div class="change-request-person"><span class="change-request-avatar">{{ request.employeeName.charAt(0).toUpperCase() }}</span><span><strong>{{ request.employeeName }}</strong><small>Enviada {{ request.submittedAtUtc | date: 'd MMM yyyy, HH:mm' }}</small></span></div>
+            <span class="incident-status" [class.incident-approved]="request.status === 'Aprobada'" [class.incident-rejected]="request.status === 'Rechazada'">{{ request.status }}</span>
+          </div>
+          <div class="change-request-details">
+            <div><small>Horario solicitado</small><strong>{{ request.clockIn | date: 'd MMM yyyy, HH:mm' }} – {{ request.clockOut | date: 'HH:mm' }}</strong></div>
+            <div><small>Obra</small><strong>{{ request.worksiteName }}</strong></div>
+          </div>
+          @if (request.attendanceRecordId) {
+            <p class="change-request-original"><strong>Registro anterior:</strong> {{ request.originalClockIn | date: 'd MMM yyyy, HH:mm' }} – {{ request.originalClockOut | date: 'HH:mm' }} · {{ request.originalWorksiteName }}</p>
+          } @else {
+            <p class="change-request-original"><strong>Registro:</strong> fichaje olvidado; se creará al aprobarse.</p>
+          }
+          <p class="change-request-reason"><strong>Motivo del trabajador</strong>{{ request.reason }}</p>
+          @if (request.status === 'Pendiente') {
+            <label class="change-request-note-label" [for]="'change-request-note-' + request.id">Nota de administración <span>(obligatoria al rechazar)</span></label>
+            <textarea [id]="'change-request-note-' + request.id" rows="2" maxlength="1000" [value]="changeRequestNotes()[request.id] ?? ''" (input)="setChangeRequestNote(request.id, $any($event.target).value)" placeholder="Opcional al aprobar; explica el rechazo"></textarea>
+            <div class="change-request-actions"><button type="button" class="row-action row-delete" (click)="reviewChangeRequest(request, false)" [disabled]="!!changeRequestReviewId() || !(changeRequestNotes()[request.id] ?? '').trim()">{{ changeRequestReviewId() === request.id ? 'Guardando…' : 'Rechazar' }}</button><button type="button" class="button button-primary" (click)="reviewChangeRequest(request, true)" [disabled]="!!changeRequestReviewId()">{{ changeRequestReviewId() === request.id ? 'Guardando…' : 'Aprobar corrección' }}</button></div>
+          } @else {
+            <p class="change-request-review"><strong>Revisada por {{ request.reviewedByName || 'Administración' }}</strong> · {{ request.reviewedAtUtc | date: 'd MMM yyyy, HH:mm' }}@if (request.reviewNote) { <span> · {{ request.reviewNote }}</span> }</p>
+          }
+        </article>
+      } @empty {
+        <div class="admin-empty">No hay incidencias enviadas por el equipo.</div>
+      }
     </div>
   </section>
 

@@ -11,6 +11,7 @@
       <input #profilePhotoInput class="profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Seleccionar foto de perfil" (change)="saveProfilePhoto(profilePhotoInput)" />
       <span class="workspace-label"><span class="nav-dot" aria-hidden="true"></span> ZAMORA <strong>·</strong> {{ employeeName() }}</span>
       @if (isAdmin()) { <a class="nav-link" routerLink="/admin">Administración</a> }
+      <button type="button" class="text-button" (click)="openProfileForm()">Mi perfil</button>
       <button type="button" class="text-button" (click)="openPasswordForm()">Cambiar contraseña</button>
       <button type="button" class="text-button" (click)="logout()">Cerrar sesión</button>
     </div>
@@ -18,7 +19,30 @@
 
   @if (profilePhotoError()) { <p class="profile-photo-error" role="alert">{{ profilePhotoError() }}</p> }
 
+  @if (staleOpenRecord(); as stale) {
+    <aside class="dashboard-alert" role="alert"><span class="dashboard-alert-icon" aria-hidden="true">!</span><p><strong>Jornada abierta desde hace más de 12 horas</strong><span>Entrada {{ stale.clockIn | date: 'd MMM, HH:mm' }} en {{ stale.siteName }}. Comprueba el fichaje y registra la salida cuando corresponda.</span></p></aside>
+  }
+  @if (pendingChangeRequestCount()) {
+    <aside class="dashboard-alert dashboard-alert-info" role="status"><span class="dashboard-alert-icon" aria-hidden="true">i</span><p><strong>{{ pendingChangeRequestCount() }} {{ pendingChangeRequestCount() === 1 ? 'solicitud pendiente' : 'solicitudes pendientes' }}</strong><span>Administración todavía no ha revisado tus correcciones de fichaje.</span></p></aside>
+  }
+
   @if (passwordNotice()) { <p class="admin-message admin-notice" role="status">{{ passwordNotice() }}</p> }
+  @if (profileFormOpen()) {
+    <div class="password-dialog-backdrop" (click)="closeProfileForm()">
+      <section class="password-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closeProfileForm()">
+        <div class="password-dialog-heading"><div><p class="eyebrow">DATOS DE LA CUENTA</p><h2 id="profile-dialog-title">Mi perfil</h2></div><button class="password-dialog-close" type="button" aria-label="Cerrar" (click)="closeProfileForm()" [disabled]="profileBusy()">×</button></div>
+        <p class="password-dialog-copy">Actualiza el nombre y el correo que usas para entrar.</p>
+        <form class="password-form" (ngSubmit)="saveProfile()">
+          <label for="profile-name">Nombre y apellidos</label>
+          <input id="profile-name" name="profileName" type="text" autocomplete="name" maxlength="160" required [value]="profileName()" (input)="profileName.set($any($event.target).value)" />
+          <label for="profile-email">Correo de acceso</label>
+          <input id="profile-email" name="profileEmail" type="email" autocomplete="email" maxlength="256" required [value]="profileEmail()" (input)="profileEmail.set($any($event.target).value)" />
+          @if (profileError()) { <p class="password-form-error" role="alert">{{ profileError() }}</p> }
+          <div class="password-form-actions"><button class="button button-secondary" type="button" (click)="closeProfileForm()" [disabled]="profileBusy()">Cancelar</button><button class="button button-primary" type="submit" [disabled]="profileBusy() || !profileName().trim() || !profileEmail().trim()">{{ profileBusy() ? 'Guardando…' : 'Guardar perfil' }}</button></div>
+        </form>
+      </section>
+    </div>
+  }
   @if (passwordFormOpen()) {
     <div class="password-dialog-backdrop" (click)="closePasswordForm()">
       <section class="password-dialog" role="dialog" aria-modal="true" aria-labelledby="password-dialog-title" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closePasswordForm()">
@@ -107,6 +131,82 @@
           <div><strong>{{ weekWorkDays() }}</strong><span>{{ weekWorkDays() === 1 ? 'día trabajado' : 'días trabajados' }}</span></div>
           <div><strong>{{ formatDuration(weekAverageSeconds()) }}</strong><span>media por día</span></div>
           <div><strong>{{ formatDuration(weekBreakSeconds()) }}</strong><span>tiempo en pausas</span></div>
+        </div>
+      </article>
+
+      <article class="calendar-card" aria-labelledby="attendance-calendar-title">
+        <div class="calendar-heading">
+          <div><p class="eyebrow">VISTA MENSUAL</p><h2 id="attendance-calendar-title">Calendario de fichajes</h2></div>
+          <div class="calendar-controls">
+            <button type="button" class="calendar-nav" (click)="moveCalendarMonth(-1)" aria-label="Mes anterior">‹</button>
+            <button type="button" class="calendar-today" (click)="selectTodayInCalendar()">Hoy</button>
+            <button type="button" class="calendar-nav" (click)="moveCalendarMonth(1)" aria-label="Mes siguiente">›</button>
+          </div>
+        </div>
+        <p class="calendar-month-label">{{ calendarMonthLabel() }}</p>
+        <div class="calendar-grid calendar-weekdays" aria-hidden="true">
+          <span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span>
+        </div>
+        <div class="calendar-grid calendar-days" role="group" aria-label="Días del mes">
+          @for (day of calendarCells(); track day.key) {
+            <button type="button" class="calendar-day" [class.calendar-outside-month]="!day.inMonth" [class.calendar-selected-day]="selectedCalendarDay() === day.key" [class.calendar-has-records]="day.records.length > 0" [attr.aria-pressed]="selectedCalendarDay() === day.key" [attr.aria-label]="day.date | date: 'EEEE d MMMM'" (click)="selectCalendarDay(day)">
+              <span class="calendar-day-number">{{ day.dayNumber }}</span>
+              @if (day.records.length) {
+                <span class="calendar-day-hours">{{ formatDuration(day.workedSeconds) }}</span>
+                <span class="calendar-day-mark" aria-hidden="true"></span>
+              }
+            </button>
+          }
+        </div>
+        <div class="calendar-day-detail">
+          <div class="calendar-detail-heading"><strong>{{ selectedCalendarDayLabel() }}</strong><span>{{ selectedDayRecords().length }} {{ selectedDayRecords().length === 1 ? 'jornada' : 'jornadas' }}</span></div>
+          @for (record of selectedDayRecords(); track record.id) {
+            <div class="calendar-record-row">
+              <span class="calendar-record-dot" [class.calendar-record-open]="!record.clockOut"></span>
+              <span><strong>{{ record.clockIn | date: 'HH:mm' }} – {{ record.clockOut ? (record.clockOut | date: 'HH:mm') : 'en curso' }}</strong><small>{{ record.siteName }}</small></span>
+              <b>{{ formatDuration(calculateWorkedSeconds(record)) }}</b>
+            </div>
+          } @empty {
+            <p class="calendar-empty">No hay fichajes para este día.</p>
+          }
+        </div>
+      </article>
+
+      <article class="incident-card" aria-labelledby="incident-title">
+        <div class="incident-heading"><div><p class="eyebrow">¿FALTA ALGO?</p><h2 id="incident-title">Solicitar corrección</h2></div><span class="incident-heading-icon" aria-hidden="true">↗</span></div>
+        <p class="incident-intro">Envía el horario correcto y el motivo. Administración revisará la solicitud antes de modificar el registro.</p>
+        @if (changeRequestNotice()) { <p class="incident-notice" role="status">{{ changeRequestNotice() }}</p> }
+        @if (changeRequestError()) { <p class="incident-error" role="alert">{{ changeRequestError() }}</p> }
+        <form class="incident-form" (ngSubmit)="submitChangeRequest()">
+          <label for="incident-clock-in">Entrada solicitada</label>
+          <input id="incident-clock-in" type="datetime-local" [value]="incidentClockIn()" (input)="incidentClockIn.set($any($event.target).value)" required />
+          <label for="incident-clock-out">Salida solicitada</label>
+          <input id="incident-clock-out" type="datetime-local" [value]="incidentClockOut()" (input)="incidentClockOut.set($any($event.target).value)" required />
+          <label for="incident-original-record">Fichaje que corriges <span>(vacío si lo olvidaste por completo)</span></label>
+          <select id="incident-original-record" [value]="incidentAttendanceRecordId()" (change)="setIncidentRecord($any($event.target).value)">
+            <option value="">Nuevo fichaje por olvido</option>
+            @for (record of incidentDateRecords(); track record.id) { <option [value]="record.id">{{ record.clockIn | date: 'HH:mm' }} – {{ record.clockOut | date: 'HH:mm' }} · {{ record.siteName }}</option> }
+          </select>
+          <label for="incident-worksite">Obra</label>
+          <select id="incident-worksite" [value]="incidentWorksiteId() ?? ''" (change)="selectIncidentWorksite($any($event.target).value)" required>
+            @for (worksite of worksites(); track worksite.id) { <option [value]="worksite.id">{{ worksite.name }}</option> }
+          </select>
+          <label for="incident-reason">Motivo</label>
+          <textarea id="incident-reason" rows="3" maxlength="1000" minlength="8" placeholder="Ej. Olvidé registrar la salida al terminar la jornada…" [value]="incidentReason()" (input)="incidentReason.set($any($event.target).value)" required></textarea>
+          <button class="button button-primary incident-submit" type="submit" [disabled]="changeRequestBusy() || !worksites().length">{{ changeRequestBusy() ? 'Enviando…' : 'Enviar solicitud' }} <span aria-hidden="true">→</span></button>
+        </form>
+        <div class="incident-request-list">
+          <h3>Mis solicitudes</h3>
+          @for (request of changeRequests(); track request.id) {
+            <article class="incident-request-item">
+              <div class="incident-request-top"><strong>{{ request.clockIn | date: 'd MMM yyyy' }}</strong><span class="incident-status" [class.incident-approved]="request.status === 'Aprobada'" [class.incident-rejected]="request.status === 'Rechazada'">{{ request.status }}</span></div>
+              <p>{{ request.clockIn | date: 'HH:mm' }} – {{ request.clockOut | date: 'HH:mm' }} · {{ request.worksiteName }}</p>
+              <small>{{ request.reason }}</small>
+              @if (request.reviewNote) { <small class="incident-review-note">{{ request.reviewedByName || 'Administración' }}: {{ request.reviewNote }}</small> }
+            </article>
+          } @empty {
+            <p class="calendar-empty">Todavía no has enviado solicitudes.</p>
+          }
         </div>
       </article>
 

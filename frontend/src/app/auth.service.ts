@@ -32,10 +32,13 @@ export class AuthService {
 
   login(email: string, password: string): Observable<LoginResponse> {
     return this.http.post<LoginResponse>('/api/auth/login', { email, password }).pipe(
-      tap((session) => {
-        this.session.set(session);
-        sessionStorage.setItem(storageKey, JSON.stringify(session));
-      }),
+      tap((session) => this.storeSession(session)),
+    );
+  }
+
+  updateProfile(fullName: string, email: string): Observable<LoginResponse> {
+    return this.http.put<LoginResponse>('/api/auth/profile', { fullName, email }).pipe(
+      tap((session) => this.storeSession(session)),
     );
   }
 
@@ -58,6 +61,11 @@ export class AuthService {
   logout(): void {
     this.session.set(null);
     sessionStorage.removeItem(storageKey);
+  }
+
+  private storeSession(session: StoredSession): void {
+    this.session.set(session);
+    sessionStorage.setItem(storageKey, JSON.stringify(session));
   }
 
   private readSession(): StoredSession | null {

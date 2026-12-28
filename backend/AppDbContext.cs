@@ -6,6 +6,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 {
     public DbSet<Worksite> Worksites => Set<Worksite>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<AttendanceChangeRequest> AttendanceChangeRequests => Set<AttendanceChangeRequest>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -40,7 +41,46 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(record => record.BreakStartedAt)
                 .HasConversion(value => value, value => value == null ? null : DateTime.SpecifyKind(value.Value, DateTimeKind.Utc));
         });
+
+        builder.Entity<AttendanceChangeRequest>(entity =>
+        {
+            entity.Property(request => request.EmployeeId).HasMaxLength(450).IsRequired();
+            entity.Property(request => request.EmployeeName).HasMaxLength(160).IsRequired();
+            entity.Property(request => request.AttendanceRecordId).HasMaxLength(36);
+            entity.Property(request => request.OriginalWorksiteName).HasMaxLength(120);
+            entity.Property(request => request.WorksiteName).HasMaxLength(120).IsRequired();
+            entity.Property(request => request.Reason).HasMaxLength(1000).IsRequired();
+            entity.Property(request => request.Status).HasMaxLength(20).IsRequired();
+            entity.Property(request => request.ReviewedByUserId).HasMaxLength(450);
+            entity.Property(request => request.ReviewedByName).HasMaxLength(160);
+            entity.Property(request => request.ReviewNote).HasMaxLength(1000);
+            entity.HasIndex(request => new { request.Status, request.SubmittedAtUtc });
+            entity.HasIndex(request => new { request.EmployeeId, request.SubmittedAtUtc });
+        });
     }
+}
+
+public sealed class AttendanceChangeRequest
+{
+    public required string Id { get; set; }
+    public required string EmployeeId { get; set; }
+    public required string EmployeeName { get; set; }
+    public string? AttendanceRecordId { get; set; }
+    public DateTime? OriginalClockIn { get; set; }
+    public DateTime? OriginalClockOut { get; set; }
+    public int? OriginalWorksiteId { get; set; }
+    public string? OriginalWorksiteName { get; set; }
+    public int WorksiteId { get; set; }
+    public required string WorksiteName { get; set; }
+    public DateTime ClockIn { get; set; }
+    public DateTime ClockOut { get; set; }
+    public required string Reason { get; set; }
+    public string Status { get; set; } = "Pendiente";
+    public DateTime SubmittedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? ReviewedAtUtc { get; set; }
+    public string? ReviewedByUserId { get; set; }
+    public string? ReviewedByName { get; set; }
+    public string? ReviewNote { get; set; }
 }
 
 public sealed class Worksite

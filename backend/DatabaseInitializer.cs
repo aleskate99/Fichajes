@@ -36,6 +36,67 @@ public static class DatabaseInitializer
                 await database.Database.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
         }
 
+        if (database.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
+        {
+            await database.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "AttendanceChangeRequests" (
+                    "Id" character varying(36) NOT NULL PRIMARY KEY,
+                    "EmployeeId" character varying(450) NOT NULL,
+                    "EmployeeName" character varying(160) NOT NULL,
+                    "AttendanceRecordId" character varying(36),
+                    "OriginalClockIn" timestamp with time zone,
+                    "OriginalClockOut" timestamp with time zone,
+                    "OriginalWorksiteId" integer,
+                    "OriginalWorksiteName" character varying(120),
+                    "WorksiteId" integer NOT NULL,
+                    "WorksiteName" character varying(120) NOT NULL,
+                    "ClockIn" timestamp with time zone NOT NULL,
+                    "ClockOut" timestamp with time zone NOT NULL,
+                    "Reason" character varying(1000) NOT NULL,
+                    "Status" character varying(20) NOT NULL,
+                    "SubmittedAtUtc" timestamp with time zone NOT NULL,
+                    "ReviewedAtUtc" timestamp with time zone,
+                    "ReviewedByUserId" character varying(450),
+                    "ReviewedByName" character varying(160),
+                    "ReviewNote" character varying(1000)
+                );
+                CREATE INDEX IF NOT EXISTS "IX_AttendanceChangeRequests_Status_SubmittedAtUtc"
+                    ON "AttendanceChangeRequests" ("Status", "SubmittedAtUtc");
+                CREATE INDEX IF NOT EXISTS "IX_AttendanceChangeRequests_EmployeeId_SubmittedAtUtc"
+                    ON "AttendanceChangeRequests" ("EmployeeId", "SubmittedAtUtc");
+                """);
+        }
+        else
+        {
+            await database.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "AttendanceChangeRequests" (
+                    "Id" TEXT NOT NULL PRIMARY KEY,
+                    "EmployeeId" TEXT NOT NULL,
+                    "EmployeeName" TEXT NOT NULL,
+                    "AttendanceRecordId" TEXT,
+                    "OriginalClockIn" TEXT,
+                    "OriginalClockOut" TEXT,
+                    "OriginalWorksiteId" INTEGER,
+                    "OriginalWorksiteName" TEXT,
+                    "WorksiteId" INTEGER NOT NULL,
+                    "WorksiteName" TEXT NOT NULL,
+                    "ClockIn" TEXT NOT NULL,
+                    "ClockOut" TEXT NOT NULL,
+                    "Reason" TEXT NOT NULL,
+                    "Status" TEXT NOT NULL,
+                    "SubmittedAtUtc" TEXT NOT NULL,
+                    "ReviewedAtUtc" TEXT,
+                    "ReviewedByUserId" TEXT,
+                    "ReviewedByName" TEXT,
+                    "ReviewNote" TEXT
+                );
+                CREATE INDEX IF NOT EXISTS "IX_AttendanceChangeRequests_Status_SubmittedAtUtc"
+                    ON "AttendanceChangeRequests" ("Status", "SubmittedAtUtc");
+                CREATE INDEX IF NOT EXISTS "IX_AttendanceChangeRequests_EmployeeId_SubmittedAtUtc"
+                    ON "AttendanceChangeRequests" ("EmployeeId", "SubmittedAtUtc");
+                """);
+        }
+
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         foreach (var role in Roles)
         {

@@ -6,8 +6,17 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { interval, Observable } from 'rxjs';
 import { attendanceCsvFilename, buildAttendanceCsv } from './attendance-export';
-import { AttendanceRecord, AttendanceService, Worksite } from './attendance.service';
+import { AttendanceChangeRequest, AttendanceRecord, AttendanceService, Worksite } from './attendance.service';
 import { AuthService } from './auth.service';
+
+interface CalendarDay {
+  key: string;
+  date: Date;
+  dayNumber: number;
+  inMonth: boolean;
+  records: AttendanceRecord[];
+  workedSeconds: number;
+}
 
 @Component({
   imports: [DatePipe, FormsModule, RouterLink],
@@ -31,6 +40,57 @@ export class AttendanceComponent {
   readonly worksites = signal<Worksite[]>([]);
   readonly selectedWorksiteId = signal<number | null>(Number(sessionStorage.getItem('fichappjes.worksiteId')) || null);
   readonly records = signal<AttendanceRecord[]>([]);
+  readonly changeRequests = signal<AttendanceChangeRequest[]>([]);
+  readonly changeRequestBusy = signal(false);
+  readonly changeRequestError = signal('');
+  readonly changeRequestNotice = signal('');
+  readonly incidentClockIn = signal('');
+  readonly incidentClockOut = signal('');
+  readonly incidentWorksiteId = signal<number | null>(null);
+  readonly incidentAttendanceRecordId = signal('');
+  readonly incidentReason = signal('');
+  readonly calendarMonth = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  readonly selectedCalendarDay = signal(this.localDateKey(new Date()));
+  readonly calendarMonthLabel = computed(() => new Intl.DateTimeFormat('es-ES', {
+    month: 'long', year: 'numeric',
+  }).format(this.calendarMonth()));
+  readonly calendarCells = computed<CalendarDay[]>(() => {
+    const month = this.calendarMonth();
+    const first = new Date(month.getFullYear(), month.getMonth(), 1);
+    const start = new Date(first);
+    start.setDate(first.getDate() - ((first.getDay() + 6) % 7));
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      const key = this.localDateKey(date);
+      const records = this.records().filter((record) => this.localDateKey(new Date(record.clockIn)) === key);
+      return {
+        key,
+        date,
+        dayNumber: date.getDate(),
+        inMonth: date.getMonth() === month.getMonth(),
+        records,
+        workedSeconds: records.reduce((total, record) => total + this.calculateWorkedSeconds(record), 0),
+      };
+    });
+  });
+  readonly selectedDayRecords = computed(() => this.records()
+    .filter((record) => this.localDateKey(new Date(record.clockIn)) === this.selectedCalendarDay())
+    .sort((a, b) => Date.parse(a.clockIn) - Date.parse(b.clockIn)));
+  readonly selectedCalendarDayLabel = computed(() => {
+    const [year, month, day] = this.selectedCalendarDay().split('-').map(Number);
+    return new Intl.DateTimeFormat('es-ES', {
+      weekday: 'long', day: 'numeric', month: 'long',
+    }).format(new Date(year, month - 1, day));
+  });
+  readonly incidentDateRecords = computed(() => {
+    const clockIn = this.incidentClockIn();
+    if (!clockIn) return [];
+    const dateKey = clockIn.slice(0, 10);
+    return this.records().filter((record) =>
+      this.localDateKey(new Date(record.clockIn)) === dateKey && !!record.clockOut,
+    );
+  });
   readonly historyFrom = signal('');
   readonly historyTo = signal('');
   readonly showAllHistory = signal(false);
@@ -40,6 +100,11 @@ export class AttendanceComponent {
   readonly passwordBusy = signal(false);
   readonly passwordError = signal('');
   readonly passwordNotice = signal('');
+  readonly profileFormOpen = signal(false);
+  readonly profileBusy = signal(false);
+  readonly profileError = signal('');
+  readonly profileName = signal('');
+  readonly profileEmail = signal('');
   readonly now = signal(Date.now());
   readonly activeRecord = computed(() => this.records().find((record) => !record.clockOut) ?? null);
   readonly isOnBreak = computed(() => !!this.activeRecord()?.breakStartedAt);
@@ -108,17 +173,26 @@ export class AttendanceComponent {
     }, 0),
   );
   readonly isAdmin = computed(() => this.auth.hasRole('Admin'));
+  readonly pendingChangeRequestCount = computed(() =>
+    this.changeRequests().filter((request) => request.status === 'Pendiente').length,
+  );
+  readonly staleOpenRecord = computed(() => {
+    const record = this.activeRecord();
+    return record && this.now() - Date.parse(record.clockIn) >= 12 * 60 * 60 * 1000 ? record : null;
+  });
 
   constructor() {
     interval(1000).pipe(takeUntilDestroyed()).subscribe(() => this.now.set(Date.now()));
     this.loadWorksites();
     this.loadRecords();
+    this.loadChangeRequests();
   }
 
   loadWorksites(): void {
     this.attendance.getWorksites().subscribe({
       next: (worksites) => {
         this.worksites.set(worksites);
+        if (!this.incidentWorksiteId()) this.incidentWorksiteId.set(worksites[0]?.id ?? null);
         const selected = this.selectedWorksiteId();
         if (!selected || !worksites.some((worksite) => worksite.id === selected))
           this.selectWorksite(worksites[0]?.id ?? null);
@@ -194,6 +268,89 @@ export class AttendanceComponent {
     });
   }
 
+  loadChangeRequests(): void {
+    this.attendance.getChangeRequests().subscribe({
+      next: (requests) => this.changeRequests.set(requests),
+      error: (error: HttpErrorResponse) => this.showError(error),
+    });
+  }
+
+  moveCalendarMonth(amount: number): void {
+    const current = this.calendarMonth();
+    this.calendarMonth.set(new Date(current.getFullYear(), current.getMonth() + amount, 1));
+  }
+
+  selectCalendarDay(day: CalendarDay): void {
+    this.selectedCalendarDay.set(day.key);
+    if (!day.inMonth) this.calendarMonth.set(new Date(day.date.getFullYear(), day.date.getMonth(), 1));
+  }
+
+  selectTodayInCalendar(): void {
+    const today = new Date();
+    this.calendarMonth.set(new Date(today.getFullYear(), today.getMonth(), 1));
+    this.selectedCalendarDay.set(this.localDateKey(today));
+  }
+
+  setIncidentRecord(value: string): void {
+    this.incidentAttendanceRecordId.set(value);
+    const record = this.incidentDateRecords().find((item) => item.id === value);
+    if (!record) return;
+    this.incidentClockIn.set(this.toLocalDateTimeInput(record.clockIn));
+    if (record.clockOut) this.incidentClockOut.set(this.toLocalDateTimeInput(record.clockOut));
+    this.incidentWorksiteId.set(record.worksiteId);
+  }
+
+  selectIncidentWorksite(value: string): void {
+    this.incidentWorksiteId.set(Number(value) || null);
+  }
+
+  submitChangeRequest(): void {
+    if (this.changeRequestBusy()) return;
+    const worksiteId = this.incidentWorksiteId();
+    const clockIn = this.incidentClockIn();
+    const clockOut = this.incidentClockOut();
+    const reason = this.incidentReason().trim();
+    if (!worksiteId || !clockIn || !clockOut || reason.length < 8) {
+      this.changeRequestError.set('Completa las horas, la obra y un motivo de al menos 8 caracteres.');
+      return;
+    }
+    const start = new Date(clockIn);
+    const end = new Date(clockOut);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
+      this.changeRequestError.set('La salida debe ser posterior a la entrada.');
+      return;
+    }
+
+    this.changeRequestBusy.set(true);
+    this.changeRequestError.set('');
+    this.changeRequestNotice.set('');
+    this.attendance.createChangeRequest({
+      attendanceRecordId: this.incidentAttendanceRecordId() || null,
+      worksiteId,
+      clockIn: start.toISOString(),
+      clockOut: end.toISOString(),
+      reason,
+    }).subscribe({
+      next: (request) => {
+        this.changeRequests.update((requests) => [request, ...requests]);
+        this.changeRequestBusy.set(false);
+        this.changeRequestNotice.set('Solicitud enviada. Administración revisará la corrección.');
+        this.incidentAttendanceRecordId.set('');
+        this.incidentClockIn.set('');
+        this.incidentClockOut.set('');
+        this.incidentReason.set('');
+      },
+      error: (error: HttpErrorResponse) => {
+        this.changeRequestBusy.set(false);
+        if (error.status === 401) {
+          this.logout();
+          return;
+        }
+        this.changeRequestError.set(error.error?.message ?? 'No se pudo enviar la solicitud.');
+      },
+    });
+  }
+
   clockIn(): void {
     const worksiteId = this.selectedWorksiteId();
     if (worksiteId) this.submit(() => this.attendance.clockIn(worksiteId));
@@ -248,6 +405,12 @@ export class AttendanceComponent {
     return `${year}-${month}-${day}`;
   }
 
+  private toLocalDateTimeInput(value: string): string {
+    const date = new Date(value);
+    const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+    return localDate.toISOString().slice(0, 16);
+  }
+
   private profilePhotoStorageKey(): string | null {
     const userId = this.auth.user()?.id;
     return userId ? `fichappjes.profilePhoto:${userId}` : null;
@@ -273,6 +436,41 @@ export class AttendanceComponent {
     this.passwordError.set('');
     this.passwordNotice.set('');
     this.passwordFormOpen.set(true);
+  }
+
+  openProfileForm(): void {
+    const user = this.auth.user();
+    this.profileName.set(user?.name ?? '');
+    this.profileEmail.set(user?.email ?? '');
+    this.profileError.set('');
+    this.profileFormOpen.set(true);
+  }
+
+  closeProfileForm(): void {
+    if (this.profileBusy()) return;
+    this.profileFormOpen.set(false);
+    this.profileError.set('');
+  }
+
+  saveProfile(): void {
+    if (this.profileBusy()) return;
+    this.profileBusy.set(true);
+    this.profileError.set('');
+    this.auth.updateProfile(this.profileName().trim(), this.profileEmail().trim()).subscribe({
+      next: () => {
+        this.profileBusy.set(false);
+        this.profileFormOpen.set(false);
+        this.passwordNotice.set('Perfil actualizado.');
+      },
+      error: (error: HttpErrorResponse) => {
+        this.profileBusy.set(false);
+        if (error.status === 401) {
+          this.logout();
+          return;
+        }
+        this.profileError.set(error.error?.message ?? 'No se pudo actualizar el perfil.');
+      },
+    });
   }
 
   closePasswordForm(): void {
@@ -303,7 +501,7 @@ export class AttendanceComponent {
     });
   }
 
-  private calculateWorkedSeconds(record: AttendanceRecord): number {
+  calculateWorkedSeconds(record: AttendanceRecord): number {
     const end = record.clockOut ? Date.parse(record.clockOut) : this.now();
     const activeBreakSeconds = record.breakStartedAt
       ? Math.max(0, (end - Date.parse(record.breakStartedAt)) / 1000)

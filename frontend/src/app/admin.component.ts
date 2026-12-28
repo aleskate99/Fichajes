@@ -7,7 +7,7 @@ import { Observable } from 'rxjs';
 import { AdminService, WorkerAccount } from './admin.service';
 import { AuthService } from './auth.service';
 import { attendanceCsvFilename, buildAttendanceCsv } from './attendance-export';
-import { AttendanceRecord, Worksite } from './attendance.service';
+import { AttendanceChangeRequest, AttendanceRecord, Worksite } from './attendance.service';
 
 @Component({
   imports: [DatePipe, DecimalPipe, FormsModule, RouterLink],
@@ -23,6 +23,12 @@ export class AdminComponent {
   readonly workers = signal<WorkerAccount[]>([]);
   readonly attendanceRecords = signal<AttendanceRecord[]>([]);
   readonly currentAttendance = signal<AttendanceRecord[]>([]);
+  readonly attendanceChangeRequests = signal<AttendanceChangeRequest[]>([]);
+  readonly pendingChangeRequestCount = computed(() =>
+    this.attendanceChangeRequests().filter((request) => request.status === 'Pendiente').length,
+  );
+  readonly changeRequestNotes = signal<Record<string, string>>({});
+  readonly changeRequestReviewId = signal('');
   readonly currentAttendanceBusy = signal(false);
   readonly currentAttendanceError = signal('');
   readonly attendanceFrom = signal(AdminComponent.localDateValue(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
@@ -44,6 +50,9 @@ export class AdminComponent {
   readonly workerSearch = signal('');
   readonly activeWorkers = computed(() => this.workers().filter((worker) => worker.isActive).length);
   readonly workersOnBreak = computed(() => this.currentAttendance().filter((record) => !!record.breakStartedAt).length);
+  readonly staleCurrentAttendance = computed(() => this.currentAttendance().filter((record) =>
+    Date.now() - Date.parse(record.clockIn) >= 12 * 60 * 60 * 1000,
+  ));
   readonly filteredWorkers = computed(() => {
     const query = this.workerSearch().trim().toLocaleLowerCase('es');
     return this.workers().filter((worker) =>
@@ -58,6 +67,7 @@ export class AdminComponent {
     this.reload();
     this.loadAttendance();
     this.loadCurrentAttendance();
+    this.loadAttendanceChangeRequests();
   }
 
   reload(): void {
@@ -110,6 +120,44 @@ export class AdminComponent {
       error: (error: HttpErrorResponse) => {
         this.currentAttendanceError.set(error.error?.message ?? 'No se pudo cargar la jornada actual.');
         this.currentAttendanceBusy.set(false);
+      },
+    });
+  }
+
+  loadAttendanceChangeRequests(): void {
+    this.admin.getAttendanceChangeRequests().subscribe({
+      next: (requests) => this.attendanceChangeRequests.set(requests),
+      error: (error: HttpErrorResponse) => this.showError(error),
+    });
+  }
+
+  setChangeRequestNote(id: string, value: string): void {
+    this.changeRequestNotes.update((notes) => ({ ...notes, [id]: value }));
+  }
+
+  reviewChangeRequest(request: AttendanceChangeRequest, approve: boolean): void {
+    if (this.changeRequestReviewId()) return;
+    const note = this.changeRequestNotes()[request.id]?.trim() ?? '';
+    if (!approve && !note) {
+      this.error.set('Añade un motivo para rechazar la solicitud.');
+      return;
+    }
+    this.changeRequestReviewId.set(request.id);
+    this.error.set('');
+    this.notice.set('');
+    this.admin.reviewAttendanceChangeRequest(request.id, approve, note).subscribe({
+      next: (updated) => {
+        this.attendanceChangeRequests.update((requests) => requests.map((item) => item.id === updated.id ? updated : item));
+        this.changeRequestReviewId.set('');
+        this.notice.set(approve
+          ? `Corrección de ${updated.employeeName} aprobada; el fichaje se ha actualizado.`
+          : `Solicitud de ${updated.employeeName} rechazada.`);
+        this.loadAttendance();
+        this.loadCurrentAttendance();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.showError(error);
+        this.changeRequestReviewId.set('');
       },
     });
   }
