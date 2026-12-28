@@ -14,7 +14,7 @@
     <div class="user-nav">
       <span class="workspace-label"><span class="nav-dot" aria-hidden="true"></span> ZAMORA <strong>·</strong> {{ employeeName() }}</span>
       @if (isAdmin()) { <a class="nav-link" routerLink="/admin">Administración</a> }
-      <details #accountMenu class="account-menu">
+      <details #accountMenu class="account-menu" (toggle)="positionAccountMenu(accountMenu)">
         <summary class="account-trigger"><span class="account-trigger-icon" aria-hidden="true">☰</span> Cuenta</summary>
         <div class="account-menu-panel">
           <p class="account-menu-label">PERSONALIZACIÓN Y SEGURIDAD</p>
@@ -163,7 +163,7 @@
           <div class="calendar-controls">
             <button type="button" class="calendar-nav" (click)="moveCalendarMonth(-1)" aria-label="Mes anterior">‹</button>
             <button type="button" class="calendar-today" (click)="selectTodayInCalendar()">Hoy</button>
-            <button type="button" class="calendar-nav" (click)="moveCalendarMonth(1)" aria-label="Mes siguiente">›</button>
+            <button type="button" class="calendar-nav" (click)="moveCalendarMonth(1)" [disabled]="!canAdvanceCalendarMonth()" aria-label="Mes siguiente">›</button>
           </div>
         </div>
         <p class="calendar-month-label">{{ calendarMonthLabel() }}</p>
@@ -172,7 +172,7 @@
         </div>
         <div class="calendar-grid calendar-days" role="group" aria-label="Días del mes">
           @for (day of calendarCells(); track day.key) {
-            <button type="button" class="calendar-day" [class.calendar-outside-month]="!day.inMonth" [class.calendar-selected-day]="selectedCalendarDay() === day.key" [class.calendar-has-records]="day.records.length > 0" [attr.aria-pressed]="selectedCalendarDay() === day.key" [attr.aria-label]="day.date | date: 'EEEE d MMMM'" (click)="selectCalendarDay(day)">
+            <button type="button" class="calendar-day" [class.calendar-outside-month]="!day.inMonth" [class.calendar-selected-day]="selectedCalendarDay() === day.key" [class.calendar-has-records]="day.records.length > 0" [class.calendar-future-day]="day.key > todayDateKey()" [disabled]="day.key > todayDateKey()" [attr.aria-pressed]="selectedCalendarDay() === day.key" [attr.aria-label]="day.date | date: 'EEEE d MMMM'" (click)="selectCalendarDay(day)">
               <span class="calendar-day-number">{{ day.dayNumber }}</span>
               @if (day.records.length) {
                 <span class="calendar-day-hours">{{ formatDuration(day.workedSeconds) }}</span>
@@ -202,9 +202,9 @@
         @if (changeRequestError()) { <p class="incident-error" role="alert">{{ changeRequestError() }}</p> }
         <form class="incident-form" (ngSubmit)="submitChangeRequest()">
           <label for="incident-clock-in">Entrada solicitada</label>
-          <input id="incident-clock-in" type="datetime-local" [value]="incidentClockIn()" (input)="incidentClockIn.set($any($event.target).value)" required />
+          <input id="incident-clock-in" type="datetime-local" [max]="maxDateTime()" [value]="incidentClockIn()" (input)="incidentClockIn.set($any($event.target).value)" required />
           <label for="incident-clock-out">Salida solicitada</label>
-          <input id="incident-clock-out" type="datetime-local" [value]="incidentClockOut()" (input)="incidentClockOut.set($any($event.target).value)" required />
+          <input id="incident-clock-out" type="datetime-local" [max]="maxDateTime()" [value]="incidentClockOut()" (input)="incidentClockOut.set($any($event.target).value)" required />
           <label for="incident-original-record">Fichaje que corriges <span>(vacío si lo olvidaste por completo)</span></label>
           <select id="incident-original-record" [value]="incidentAttendanceRecordId()" (change)="setIncidentRecord($any($event.target).value)">
             <option value="">Nuevo fichaje por olvido</option>
@@ -242,8 +242,8 @@
           </div>
         </div>
         <div class="history-filters" aria-label="Filtrar historial por fechas">
-          <label>Desde <input type="date" [value]="historyFrom()" (change)="setHistoryFrom($any($event.target).value)" /></label>
-          <label>Hasta <input type="date" [value]="historyTo()" (change)="setHistoryTo($any($event.target).value)" /></label>
+          <label>Desde <input type="date" [max]="todayDateKey()" [value]="historyFrom()" (change)="setHistoryFrom($any($event.target).value)" /></label>
+          <label>Hasta <input type="date" [max]="todayDateKey()" [value]="historyTo()" (change)="setHistoryTo($any($event.target).value)" /></label>
           @if (historyFrom() || historyTo()) { <button type="button" class="history-clear" (click)="clearHistoryFilters()">Limpiar fechas</button> }
         </div>
         @if (historyFrom() && historyTo() && historyFrom() > historyTo()) {

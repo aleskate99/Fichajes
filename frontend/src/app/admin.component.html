@@ -58,8 +58,8 @@
     </div>
 
     <form class="attendance-filters" (ngSubmit)="loadAttendance()">
-      <div class="report-field"><label for="attendance-from">Desde</label><input id="attendance-from" name="from" type="date" [value]="attendanceFrom()" (input)="attendanceFrom.set($any($event.target).value)" /></div>
-      <div class="report-field"><label for="attendance-to">Hasta</label><input id="attendance-to" name="to" type="date" [value]="attendanceTo()" (input)="attendanceTo.set($any($event.target).value)" /></div>
+      <div class="report-field"><label for="attendance-from">Desde</label><input id="attendance-from" name="from" type="date" [max]="todayDate()" [value]="attendanceFrom()" (input)="setAttendanceFrom($any($event.target).value)" /></div>
+      <div class="report-field"><label for="attendance-to">Hasta</label><input id="attendance-to" name="to" type="date" [max]="todayDate()" [value]="attendanceTo()" (input)="setAttendanceTo($any($event.target).value)" /></div>
       <div class="report-field"><label for="attendance-worker">Trabajador</label><select id="attendance-worker" name="worker" [value]="attendanceWorkerId()" (change)="attendanceWorkerId.set($any($event.target).value)"><option value="">Todos</option>@for (worker of workers(); track worker.id) { <option [value]="worker.id">{{ worker.fullName }}</option> }</select></div>
       <div class="report-field"><label for="attendance-worksite">Obra</label><select id="attendance-worksite" name="worksite" [value]="attendanceWorksiteId()" (change)="attendanceWorksiteId.set($any($event.target).value)"><option value="">Todas</option>@for (worksite of worksites(); track worksite.id) { <option [value]="worksite.id">{{ worksite.name }}</option> }</select></div>
       <button class="button button-primary report-submit" type="submit" [disabled]="attendanceBusy() || (!!attendanceFrom() && !!attendanceTo() && attendanceFrom() > attendanceTo())">{{ attendanceBusy() ? 'Buscando…' : 'Filtrar' }}</button>
@@ -141,8 +141,8 @@
       <button class="refresh-button" type="button" (click)="loadAttendanceAudit()" [disabled]="auditBusy()" aria-label="Actualizar trazabilidad">↻</button>
     </div>
     <form class="audit-filters" (ngSubmit)="loadAttendanceAudit()" aria-label="Filtrar la trazabilidad">
-      <div class="report-field"><label for="audit-from">Desde</label><input id="audit-from" name="auditFrom" type="date" [value]="auditFrom()" (input)="auditFrom.set($any($event.target).value)" /></div>
-      <div class="report-field"><label for="audit-to">Hasta</label><input id="audit-to" name="auditTo" type="date" [value]="auditTo()" (input)="auditTo.set($any($event.target).value)" /></div>
+      <div class="report-field"><label for="audit-from">Desde</label><input id="audit-from" name="auditFrom" type="date" [max]="todayDate()" [value]="auditFrom()" (input)="setAuditFrom($any($event.target).value)" /></div>
+      <div class="report-field"><label for="audit-to">Hasta</label><input id="audit-to" name="auditTo" type="date" [max]="todayDate()" [value]="auditTo()" (input)="setAuditTo($any($event.target).value)" /></div>
       <div class="report-field"><label for="audit-worker">Trabajador</label><select id="audit-worker" name="auditWorker" [value]="auditWorkerId()" (change)="auditWorkerId.set($any($event.target).value)"><option value="">Todo el equipo</option>@for (worker of workers(); track worker.id) { <option [value]="worker.id">{{ worker.fullName }}</option> }</select></div>
       <button class="button button-primary audit-submit" type="submit" [disabled]="auditBusy() || (!!auditFrom() && !!auditTo() && auditFrom() > auditTo())">{{ auditBusy() ? 'Cargando…' : 'Aplicar filtros' }}</button>
     </form>
@@ -197,8 +197,12 @@
         <div class="worker-stat"><span class="stat-icon" aria-hidden="true">●</span><span><strong>{{ activeWorkers() }}</strong><small>Accesos activos</small></span></div>
         <div class="worker-stat"><span class="stat-icon stat-icon-muted" aria-hidden="true">◌</span><span><strong>{{ workers().length - activeWorkers() }}</strong><small>Desactivados</small></span></div>
       </div>
-      <div class="worker-create-heading"><span class="create-symbol" aria-hidden="true">+</span><div><strong>Alta de trabajador</strong><small>Prepara sus datos de acceso iniciales.</small></div></div>
-      <form class="admin-form worker-form" #workerForm="ngForm" (ngSubmit)="createWorker(workerForm)">
+      <div class="worker-create-heading">
+        <button class="create-symbol" type="button" (click)="workerCreateOpen.update((open) => !open)" [attr.aria-expanded]="workerCreateOpen()" aria-controls="worker-create-form" [attr.aria-label]="workerCreateOpen() ? 'Ocultar formulario de alta' : 'Mostrar formulario de alta'">{{ workerCreateOpen() ? '−' : '+' }}</button>
+        <div><strong>Alta de trabajador</strong><small>{{ workerCreateOpen() ? 'Añade sus datos de acceso iniciales.' : 'Pulsa + para crear una cuenta.' }}</small></div>
+      </div>
+      @if (workerCreateOpen()) {
+      <form id="worker-create-form" class="admin-form worker-form" #workerForm="ngForm" (ngSubmit)="createWorker(workerForm)">
         <label for="worker-name">Nombre y apellidos</label>
         <input id="worker-name" name="fullName" ngModel required maxlength="160" autocomplete="name" placeholder="Nombre del trabajador" />
         <label for="worker-email">Correo de acceso</label>
@@ -207,6 +211,7 @@
         <input id="worker-password" name="password" ngModel required minlength="10" type="password" autocomplete="new-password" placeholder="Contraseña segura" />
         <button class="button button-primary" type="submit" [disabled]="workerForm.invalid || busy()">Crear cuenta de trabajador <span aria-hidden="true">→</span></button>
       </form>
+      }
       <div class="worker-directory-heading"><div><strong>Directorio del equipo</strong><span>{{ workers().length }} {{ workers().length === 1 ? 'persona' : 'personas' }}</span></div><label class="worker-search"><span aria-hidden="true">⌕</span><input type="search" [value]="workerSearch()" (input)="workerSearch.set($any($event.target).value)" placeholder="Buscar persona" aria-label="Buscar trabajador por nombre o correo" /></label></div>
       <ul class="admin-list worker-list">
         @for (worker of filteredWorkers(); track worker.id) {

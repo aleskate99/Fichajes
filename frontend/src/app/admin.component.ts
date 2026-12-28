@@ -42,6 +42,7 @@ export class AdminComponent {
   readonly currentAttendanceError = signal('');
   readonly attendanceFrom = signal(AdminComponent.localDateValue(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
   readonly attendanceTo = signal(AdminComponent.localDateValue(new Date()));
+  readonly todayDate = signal(AdminComponent.localDateValue(new Date()));
   readonly attendanceWorkerId = signal('');
   readonly attendanceWorksiteId = signal('');
   readonly attendanceBusy = signal(false);
@@ -57,6 +58,7 @@ export class AdminComponent {
     return [...totals.values()].sort((a, b) => b.seconds - a.seconds || a.employeeName.localeCompare(b.employeeName, 'es'));
   });
   readonly workerSearch = signal('');
+  readonly workerCreateOpen = signal(false);
   readonly activeWorkers = computed(() => this.workers().filter((worker) => worker.isActive).length);
   readonly periodWorkedSeconds = computed(() => this.attendanceRecords().reduce((total, record) => total + this.workedSeconds(record), 0));
   readonly overviewLoading = computed(() => !this.workersLoaded() || !this.attendanceLoaded() || !this.currentAttendanceLoaded());
@@ -122,6 +124,22 @@ export class AdminComponent {
         this.attendanceBusy.set(false);
       },
     });
+  }
+
+  setAttendanceFrom(value: string): void {
+    this.attendanceFrom.set(value > this.todayDate() ? this.todayDate() : value);
+  }
+
+  setAttendanceTo(value: string): void {
+    this.attendanceTo.set(value > this.todayDate() ? this.todayDate() : value);
+  }
+
+  setAuditFrom(value: string): void {
+    this.auditFrom.set(value > this.todayDate() ? this.todayDate() : value);
+  }
+
+  setAuditTo(value: string): void {
+    this.auditTo.set(value > this.todayDate() ? this.todayDate() : value);
   }
 
   loadCurrentAttendance(): void {
@@ -269,6 +287,7 @@ export class AdminComponent {
     this.run(() => this.admin.createWorker(email, fullName, password), (worker) => {
       this.workers.update((items) => [...items, worker].sort((a, b) => a.fullName.localeCompare(b.fullName, 'es')));
       form.resetForm();
+      this.workerCreateOpen.set(false);
       return `Acceso creado para ${worker.fullName}. Comunícale la contraseña inicial de forma segura.`;
     });
   }

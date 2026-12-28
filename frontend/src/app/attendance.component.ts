@@ -49,8 +49,8 @@ export class AttendanceComponent {
   readonly changeRequestBusy = signal(false);
   readonly changeRequestError = signal('');
   readonly changeRequestNotice = signal('');
-  readonly incidentClockIn = signal('');
-  readonly incidentClockOut = signal('');
+  readonly incidentClockIn = signal(this.currentLocalDateTime());
+  readonly incidentClockOut = signal(this.currentLocalDateTime());
   readonly incidentWorksiteId = signal<number | null>(null);
   readonly incidentAttendanceRecordId = signal('');
   readonly incidentReason = signal('');
@@ -112,6 +112,14 @@ export class AttendanceComponent {
   readonly profileName = signal('');
   readonly profileEmail = signal('');
   readonly now = signal(Date.now());
+  readonly todayDateKey = computed(() => this.localDateKey(new Date(this.now())));
+  readonly maxDateTime = computed(() => this.toLocalDateTimeInput(new Date(this.now()).toISOString()));
+  readonly canAdvanceCalendarMonth = computed(() => {
+    const displayedMonth = this.calendarMonth();
+    const today = new Date(this.now());
+    return displayedMonth.getFullYear() < today.getFullYear()
+      || (displayedMonth.getFullYear() === today.getFullYear() && displayedMonth.getMonth() < today.getMonth());
+  });
   readonly activeNavSection = signal('jornada');
   readonly activeRecord = computed(() => this.records().find((record) => !record.clockOut) ?? null);
   readonly isOnBreak = computed(() => !!this.activeRecord()?.breakStartedAt);
@@ -206,6 +214,17 @@ export class AttendanceComponent {
   scrollToTop(): void {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+  }
+
+  positionAccountMenu(menu: HTMLDetailsElement): void {
+    if (!menu.open || window.matchMedia('(min-width: 601px)').matches) return;
+    const trigger = menu.querySelector('summary');
+    const panel = menu.querySelector<HTMLElement>('.account-menu-panel');
+    if (!trigger || !panel) return;
+    const panelHeight = Math.min(panel.scrollHeight, window.innerHeight - 24);
+    const maxTop = window.innerHeight - panelHeight - 12;
+    const top = Math.min(trigger.getBoundingClientRect().bottom + 8, maxTop);
+    menu.style.setProperty('--account-menu-top', `${Math.max(12, top)}px`);
   }
 
   trapDialogFocus(event: KeyboardEvent, dialog: HTMLElement): void {
@@ -369,11 +388,13 @@ export class AttendanceComponent {
   }
 
   moveCalendarMonth(amount: number): void {
+    if (amount > 0 && !this.canAdvanceCalendarMonth()) return;
     const current = this.calendarMonth();
     this.calendarMonth.set(new Date(current.getFullYear(), current.getMonth() + amount, 1));
   }
 
   selectCalendarDay(day: CalendarDay): void {
+    if (day.key > this.todayDateKey()) return;
     this.selectedCalendarDay.set(day.key);
     if (!day.inMonth) this.calendarMonth.set(new Date(day.date.getFullYear(), day.date.getMonth(), 1));
   }
@@ -413,6 +434,10 @@ export class AttendanceComponent {
       this.changeRequestError.set('La salida debe ser posterior a la entrada.');
       return;
     }
+    if (start.getTime() > this.now() || end.getTime() > this.now()) {
+      this.changeRequestError.set('No puedes solicitar un fichaje con fecha u hora futura.');
+      return;
+    }
 
     this.changeRequestBusy.set(true);
     this.changeRequestError.set('');
@@ -429,8 +454,8 @@ export class AttendanceComponent {
         this.changeRequestBusy.set(false);
         this.changeRequestNotice.set('Solicitud enviada. Administración revisará la corrección.');
         this.incidentAttendanceRecordId.set('');
-        this.incidentClockIn.set('');
-        this.incidentClockOut.set('');
+        this.incidentClockIn.set(this.currentLocalDateTime());
+        this.incidentClockOut.set(this.currentLocalDateTime());
         this.incidentReason.set('');
       },
       error: (error: HttpErrorResponse) => {
@@ -478,11 +503,11 @@ export class AttendanceComponent {
   }
 
   setHistoryFrom(value: string): void {
-    this.historyFrom.set(value);
+    this.historyFrom.set(value > this.todayDateKey() ? this.todayDateKey() : value);
   }
 
   setHistoryTo(value: string): void {
-    this.historyTo.set(value);
+    this.historyTo.set(value > this.todayDateKey() ? this.todayDateKey() : value);
   }
 
   clearHistoryFilters(): void {
@@ -505,6 +530,10 @@ export class AttendanceComponent {
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
+  }
+
+  private currentLocalDateTime(): string {
+    return this.toLocalDateTimeInput(new Date().toISOString());
   }
 
   private toLocalDateTimeInput(value: string): string {
