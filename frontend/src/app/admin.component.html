@@ -1,4 +1,5 @@
 ﻿<main class="page-shell admin-shell">
+  <a class="skip-link" href="#admin-content">Saltar al contenido principal</a>
   <header class="topbar">
     <a class="brand" routerLink="/" aria-label="Reco Duero, inicio">
       <img class="brand-logo" src="/reco-duero-logo.png" alt="Reco Duero Construcciones" />
@@ -6,10 +7,17 @@
     <div class="admin-nav"><span>ADMINISTRACIÓN · ZAMORA</span><a class="nav-link" routerLink="/">Mi jornada</a><button type="button" class="text-button" (click)="logout()">Cerrar sesión</button></div>
   </header>
 
-  <section class="welcome admin-welcome">
+  <section id="admin-content" class="welcome admin-welcome" tabindex="-1">
     <p class="eyebrow">PANEL DE EMPRESA <span> / </span> GESTIÓN</p>
     <h1>Administración <span aria-hidden="true">✳</span></h1>
     <p class="subtitle">Gestiona las obras activas y los accesos del equipo.</p>
+  </section>
+
+  <section class="admin-overview" aria-label="Resumen de actividad" [attr.aria-busy]="overviewLoading()">
+    <article class="overview-metric"><span class="overview-metric-icon" aria-hidden="true">◎</span><div><small>ACCESOS ACTIVOS</small><strong>{{ overviewLoading() ? '—' : activeWorkers() }}</strong><span>de {{ overviewLoading() ? '—' : workers().length }} personas</span></div></article>
+    <article class="overview-metric"><span class="overview-metric-icon overview-live-icon" aria-hidden="true">●</span><div><small>AHORA EN JORNADA</small><strong>{{ overviewLoading() ? '—' : currentAttendance().length }}</strong><span>{{ overviewLoading() ? 'Cargando actividad' : workersOnBreak() + ' en pausa' }}</span></div></article>
+    <article class="overview-metric"><span class="overview-metric-icon overview-pending-icon" aria-hidden="true">!</span><div><small>POR REVISAR</small><strong>{{ overviewLoading() ? '—' : pendingChangeRequestCount() }}</strong><span>correcciones de fichaje</span></div></article>
+    <article class="overview-metric"><span class="overview-metric-icon overview-hours-icon" aria-hidden="true">◷</span><div><small>HORAS DEL PERIODO</small><strong>{{ overviewLoading() ? '—:—' : formatWorkedSeconds(periodWorkedSeconds()) }}</strong><span>según filtros del informe</span></div></article>
   </section>
 
   @if (staleCurrentAttendance().length) {
@@ -26,7 +34,7 @@
       <ul class="live-attendance-list">
         @for (record of currentAttendance(); track record.id) {
           <li>
-            <span class="live-indicator" [class.live-indicator-break]="!!record.breakStartedAt"></span>
+            @if (workerPhoto(record.employeeId); as photo) { <img class="live-attendance-avatar" [src]="photo" [alt]="'Foto de ' + record.employeeName" /> } @else { <span class="live-indicator" [class.live-indicator-break]="!!record.breakStartedAt"></span> }
             <span class="live-person"><strong>{{ record.employeeName }}</strong><small>{{ record.siteName }}</small></span>
             <span class="live-entry"><small>Entrada</small><strong>{{ record.clockIn | date: 'HH:mm' }}</strong></span>
             <span class="report-status" [class.live-break-status]="!!record.breakStartedAt">{{ attendanceStatus(record) }}</span>
@@ -41,6 +49,7 @@
 
   @if (error()) { <p class="admin-message admin-error" role="alert">{{ error() }}</p> }
   @if (notice()) { <p class="admin-message admin-notice" role="status">{{ notice() }}</p> }
+  @if (connectionIssue()) { <aside class="connection-alert" role="alert"><span>No se ha podido actualizar toda la información.</span><button type="button" class="button button-secondary" (click)="retryDashboardData()">Reintentar carga <span aria-hidden="true">↻</span></button></aside> }
 
   <section class="admin-card attendance-report" aria-labelledby="attendance-report-title">
     <div class="admin-card-heading report-heading">
@@ -99,7 +108,7 @@
       @for (request of attendanceChangeRequests(); track request.id) {
         <article class="change-request-item">
           <div class="change-request-summary">
-            <div class="change-request-person"><span class="change-request-avatar">{{ request.employeeName.charAt(0).toUpperCase() }}</span><span><strong>{{ request.employeeName }}</strong><small>Enviada {{ request.submittedAtUtc | date: 'd MMM yyyy, HH:mm' }}</small></span></div>
+            <div class="change-request-person">@if (workerPhoto(request.employeeId); as photo) { <img class="change-request-avatar" [src]="photo" [alt]="'Foto de ' + request.employeeName" /> } @else { <span class="change-request-avatar">{{ request.employeeName.charAt(0).toUpperCase() }}</span> }<span><strong>{{ request.employeeName }}</strong><small>Enviada {{ request.submittedAtUtc | date: 'd MMM yyyy, HH:mm' }}</small></span></div>
             <span class="incident-status" [class.incident-approved]="request.status === 'Aprobada'" [class.incident-rejected]="request.status === 'Rechazada'">{{ request.status }}</span>
           </div>
           <div class="change-request-details">
@@ -124,6 +133,37 @@
         <div class="admin-empty">No hay incidencias enviadas por el equipo.</div>
       }
     </div>
+  </section>
+
+  <section class="admin-card audit-card" aria-labelledby="attendance-audit-title" [attr.aria-busy]="auditBusy()">
+    <div class="admin-card-heading audit-heading">
+      <div><p class="eyebrow">REGISTRO INMUTABLE DE EVENTOS</p><h2 id="attendance-audit-title">Trazabilidad de fichajes</h2><p class="section-description">Quién hizo cada acción, cuándo y con qué motivo. Se incluyen entradas, salidas, pausas y decisiones de corrección.</p></div>
+      <button class="refresh-button" type="button" (click)="loadAttendanceAudit()" [disabled]="auditBusy()" aria-label="Actualizar trazabilidad">↻</button>
+    </div>
+    <form class="audit-filters" (ngSubmit)="loadAttendanceAudit()" aria-label="Filtrar la trazabilidad">
+      <div class="report-field"><label for="audit-from">Desde</label><input id="audit-from" name="auditFrom" type="date" [value]="auditFrom()" (input)="auditFrom.set($any($event.target).value)" /></div>
+      <div class="report-field"><label for="audit-to">Hasta</label><input id="audit-to" name="auditTo" type="date" [value]="auditTo()" (input)="auditTo.set($any($event.target).value)" /></div>
+      <div class="report-field"><label for="audit-worker">Trabajador</label><select id="audit-worker" name="auditWorker" [value]="auditWorkerId()" (change)="auditWorkerId.set($any($event.target).value)"><option value="">Todo el equipo</option>@for (worker of workers(); track worker.id) { <option [value]="worker.id">{{ worker.fullName }}</option> }</select></div>
+      <button class="button button-primary audit-submit" type="submit" [disabled]="auditBusy() || (!!auditFrom() && !!auditTo() && auditFrom() > auditTo())">{{ auditBusy() ? 'Cargando…' : 'Aplicar filtros' }}</button>
+    </form>
+    @if (auditError()) { <p class="admin-message admin-error" role="alert">{{ auditError() }}</p> }
+    <p class="audit-history-note">La trazabilidad se registra desde esta versión; los fichajes anteriores no tienen eventos históricos detallados.</p>
+    <ol class="audit-timeline">
+      @for (entry of auditEntries(); track entry.id) {
+        <li class="audit-entry">
+          <time class="audit-time" [attr.datetime]="entry.occurredAtUtc"><strong>{{ entry.occurredAtUtc | date: 'd MMM yyyy' }}</strong><span>{{ entry.occurredAtUtc | date: 'HH:mm:ss' }}</span></time>
+          <span class="audit-line" aria-hidden="true"></span>
+          <article class="audit-event">
+            <div class="audit-event-heading"><div><strong>{{ entry.action }}</strong><span>{{ entry.employeeName }}</span></div><span class="audit-actor">{{ entry.actorName }} · {{ entry.actorRole }}</span></div>
+            <p>{{ entry.details }}</p>
+            @if (entry.attendanceRecordId) { <small>Referencia del fichaje: <code>{{ entry.attendanceRecordId }}</code></small> }
+          </article>
+        </li>
+      } @empty {
+        @if (auditBusy()) { <li class="audit-empty" role="status">Cargando eventos…</li> }
+        @else if (!auditError()) { <li class="audit-empty">No hay acciones registradas para estos filtros.</li> }
+      }
+    </ol>
   </section>
 
   <section class="admin-grid">
@@ -171,7 +211,7 @@
       <ul class="admin-list worker-list">
         @for (worker of filteredWorkers(); track worker.id) {
           <li>
-            <span class="avatar-mark" [class.avatar-inactive]="!worker.isActive">{{ worker.fullName.charAt(0).toUpperCase() }}</span>
+            @if (worker.profilePhoto; as photo) { <img class="avatar-mark worker-profile-image" [src]="photo" [alt]="'Foto de ' + worker.fullName" /> } @else { <span class="avatar-mark" [class.avatar-inactive]="!worker.isActive">{{ worker.fullName.charAt(0).toUpperCase() }}</span> }
             <span class="list-main"><strong>{{ worker.fullName }}</strong><small>{{ worker.email }}</small></span>
             <span class="worker-role">TRABAJADOR</span><span class="list-status" [class.is-inactive]="!worker.isActive">{{ worker.isActive ? 'Activo' : 'Desactivado' }}</span>
             <button type="button" class="row-action" (click)="toggleWorker(worker)" [disabled]="busy()">{{ worker.isActive ? 'Desactivar' : 'Activar' }}</button>

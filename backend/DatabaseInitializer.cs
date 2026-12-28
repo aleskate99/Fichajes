@@ -38,6 +38,8 @@ public static class DatabaseInitializer
 
         if (database.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
         {
+            await database.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE \"AspNetUsers\" ADD COLUMN IF NOT EXISTS \"ProfilePhoto\" text NULL;");
             await database.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS "AttendanceChangeRequests" (
                     "Id" character varying(36) NOT NULL PRIMARY KEY,
@@ -64,10 +66,48 @@ public static class DatabaseInitializer
                     ON "AttendanceChangeRequests" ("Status", "SubmittedAtUtc");
                 CREATE INDEX IF NOT EXISTS "IX_AttendanceChangeRequests_EmployeeId_SubmittedAtUtc"
                     ON "AttendanceChangeRequests" ("EmployeeId", "SubmittedAtUtc");
+                CREATE TABLE IF NOT EXISTS "AttendanceAuditEntries" (
+                    "Id" uuid NOT NULL PRIMARY KEY,
+                    "AttendanceRecordId" uuid,
+                    "EmployeeId" character varying(450) NOT NULL,
+                    "EmployeeName" character varying(160) NOT NULL,
+                    "ActorUserId" character varying(450) NOT NULL,
+                    "ActorName" character varying(160) NOT NULL,
+                    "ActorRole" character varying(40) NOT NULL,
+                    "Action" character varying(80) NOT NULL,
+                    "Details" character varying(3000) NOT NULL,
+                    "OccurredAtUtc" timestamp with time zone NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS "IX_AttendanceAuditEntries_EmployeeId_OccurredAtUtc"
+                    ON "AttendanceAuditEntries" ("EmployeeId", "OccurredAtUtc");
+                CREATE INDEX IF NOT EXISTS "IX_AttendanceAuditEntries_AttendanceRecordId_OccurredAtUtc"
+                    ON "AttendanceAuditEntries" ("AttendanceRecordId", "OccurredAtUtc");
                 """);
         }
         else
         {
+            var connection = database.Database.GetDbConnection();
+            var closeConnection = connection.State != System.Data.ConnectionState.Open;
+            if (closeConnection)
+                await connection.OpenAsync();
+            try
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA table_info(\"AspNetUsers\")";
+                await using var reader = await command.ExecuteReaderAsync();
+                var hasProfilePhoto = false;
+                while (await reader.ReadAsync())
+                    if (reader.GetString(1) == "ProfilePhoto") hasProfilePhoto = true;
+                await reader.DisposeAsync();
+                if (!hasProfilePhoto)
+                    await database.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"AspNetUsers\" ADD COLUMN \"ProfilePhoto\" TEXT NULL;");
+            }
+            finally
+            {
+                if (closeConnection)
+                    await connection.CloseAsync();
+            }
             await database.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS "AttendanceChangeRequests" (
                     "Id" TEXT NOT NULL PRIMARY KEY,
@@ -94,6 +134,22 @@ public static class DatabaseInitializer
                     ON "AttendanceChangeRequests" ("Status", "SubmittedAtUtc");
                 CREATE INDEX IF NOT EXISTS "IX_AttendanceChangeRequests_EmployeeId_SubmittedAtUtc"
                     ON "AttendanceChangeRequests" ("EmployeeId", "SubmittedAtUtc");
+                CREATE TABLE IF NOT EXISTS "AttendanceAuditEntries" (
+                    "Id" TEXT NOT NULL PRIMARY KEY,
+                    "AttendanceRecordId" TEXT,
+                    "EmployeeId" TEXT NOT NULL,
+                    "EmployeeName" TEXT NOT NULL,
+                    "ActorUserId" TEXT NOT NULL,
+                    "ActorName" TEXT NOT NULL,
+                    "ActorRole" TEXT NOT NULL,
+                    "Action" TEXT NOT NULL,
+                    "Details" TEXT NOT NULL,
+                    "OccurredAtUtc" TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS "IX_AttendanceAuditEntries_EmployeeId_OccurredAtUtc"
+                    ON "AttendanceAuditEntries" ("EmployeeId", "OccurredAtUtc");
+                CREATE INDEX IF NOT EXISTS "IX_AttendanceAuditEntries_AttendanceRecordId_OccurredAtUtc"
+                    ON "AttendanceAuditEntries" ("AttendanceRecordId", "OccurredAtUtc");
                 """);
         }
 

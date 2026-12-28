@@ -7,10 +7,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Worksite> Worksites => Set<Worksite>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
     public DbSet<AttendanceChangeRequest> AttendanceChangeRequests => Set<AttendanceChangeRequest>();
+    public DbSet<AttendanceAuditEntry> AttendanceAuditEntries => Set<AttendanceAuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<ApplicationUser>()
+            .Property(user => user.ProfilePhoto)
+            .HasColumnType("text");
 
         builder.Entity<Worksite>(entity =>
         {
@@ -57,6 +62,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasIndex(request => new { request.Status, request.SubmittedAtUtc });
             entity.HasIndex(request => new { request.EmployeeId, request.SubmittedAtUtc });
         });
+
+        builder.Entity<AttendanceAuditEntry>(entity =>
+        {
+            entity.Property(entry => entry.EmployeeId).HasMaxLength(450).IsRequired();
+            entity.Property(entry => entry.EmployeeName).HasMaxLength(160).IsRequired();
+            entity.Property(entry => entry.ActorUserId).HasMaxLength(450).IsRequired();
+            entity.Property(entry => entry.ActorName).HasMaxLength(160).IsRequired();
+            entity.Property(entry => entry.ActorRole).HasMaxLength(40).IsRequired();
+            entity.Property(entry => entry.Action).HasMaxLength(80).IsRequired();
+            entity.Property(entry => entry.Details).HasMaxLength(3000).IsRequired();
+            entity.Property(entry => entry.OccurredAtUtc)
+                .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+            entity.HasIndex(entry => new { entry.EmployeeId, entry.OccurredAtUtc });
+            entity.HasIndex(entry => new { entry.AttendanceRecordId, entry.OccurredAtUtc });
+        });
     }
 }
 
@@ -81,6 +101,20 @@ public sealed class AttendanceChangeRequest
     public string? ReviewedByUserId { get; set; }
     public string? ReviewedByName { get; set; }
     public string? ReviewNote { get; set; }
+}
+
+public sealed class AttendanceAuditEntry
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? AttendanceRecordId { get; set; }
+    public required string EmployeeId { get; set; }
+    public required string EmployeeName { get; set; }
+    public required string ActorUserId { get; set; }
+    public required string ActorName { get; set; }
+    public required string ActorRole { get; set; }
+    public required string Action { get; set; }
+    public required string Details { get; set; }
+    public DateTime OccurredAtUtc { get; set; } = DateTime.UtcNow;
 }
 
 public sealed class Worksite

@@ -283,6 +283,51 @@ auth.MapPut("/profile", async (
     });
 }).RequireAuthorization();
 
+auth.MapGet("/profile-photo", async (
+    ClaimsPrincipal principal,
+    UserManager<ApplicationUser> users) =>
+{
+    var userId = principal.FindFirstValue("sub");
+    if (userId is null) return Results.Unauthorized();
+    var user = await users.FindByIdAsync(userId);
+    if (user is null || !user.IsActive) return Results.Unauthorized();
+    return Results.Ok(new { profilePhoto = user.ProfilePhoto });
+}).RequireAuthorization();
+
+auth.MapPut("/profile-photo", async (
+    ProfilePhotoUpdateRequest request,
+    ClaimsPrincipal principal,
+    UserManager<ApplicationUser> users) =>
+{
+    var userId = principal.FindFirstValue("sub");
+    if (userId is null) return Results.Unauthorized();
+    var user = await users.FindByIdAsync(userId);
+    if (user is null || !user.IsActive) return Results.Unauthorized();
+
+    const string prefix = "data:image/jpeg;base64,";
+    if (request.ProfilePhoto is not null)
+    {
+        if (!request.ProfilePhoto.StartsWith(prefix, StringComparison.Ordinal))
+            return Results.BadRequest(new { message = "La foto debe estar en formato JPEG." });
+        try
+        {
+            var bytes = Convert.FromBase64String(request.ProfilePhoto[prefix.Length..]);
+            if (bytes.Length is 0 or > 65_536)
+                return Results.BadRequest(new { message = "La foto optimizada no puede superar 64 KB." });
+        }
+        catch (FormatException)
+        {
+            return Results.BadRequest(new { message = "La foto no tiene un formato válido." });
+        }
+    }
+
+    user.ProfilePhoto = request.ProfilePhoto;
+    var update = await users.UpdateAsync(user);
+    if (!update.Succeeded)
+        return Results.BadRequest(new { message = "No se pudo guardar la foto de perfil." });
+    return Results.Ok(new { profilePhoto = user.ProfilePhoto });
+}).RequireAuthorization();
+
 var worksites = app.MapGroup("/api/worksites").RequireAuthorization();
 worksites.MapGet("", async (AppDbContext database) =>
     Results.Ok(await database.Worksites.AsNoTracking()
@@ -364,7 +409,7 @@ admin.MapGet("/workers", async (UserManager<ApplicationUser> users) =>
     {
         var roles = await users.GetRolesAsync(worker);
         if (!roles.Contains("Trabajador", StringComparer.Ordinal)) continue;
-        response.Add(new WorkerResponse(worker.Id, worker.FullName, worker.Email ?? "", worker.IsActive, roles.ToArray()));
+        response.Add(new WorkerResponse(worker.Id, worker.FullName, worker.Email ?? "", worker.IsActive, roles.ToArray(), worker.ProfilePhoto));
     }
     return Results.Ok(response);
 });
@@ -425,6 +470,35 @@ admin.MapGet("/attendance/current", async (AppDbContext database) =>
     return Results.Ok(records);
 });
 
+admin.MapGet("/attendance-audit", async (
+    DateTimeOffset? from,
+    DateTimeOffset? to,
+    string? workerId,
+    AppDbContext database) =>
+{
+    if (from is not null && to is not null && from > to)
+        return Results.BadRequest(new { message = "La fecha inicial no puede ser posterior a la fecha final." });
+
+    IQueryable<AttendanceAuditEntry> query = database.AttendanceAuditEntries.AsNoTracking();
+    if (from is not null) query = query.Where(entry => entry.OccurredAtUtc >= from.Value.UtcDateTime);
+    if (to is not null) query = query.Where(entry => entry.OccurredAtUtc < to.Value.UtcDateTime);
+    if (!string.IsNullOrWhiteSpace(workerId)) query = query.Where(entry => entry.EmployeeId == workerId);
+    var entries = await query.OrderByDescending(entry => entry.OccurredAtUtc)
+        .Take(500)
+        .Select(entry => new AttendanceAuditResponse(
+            entry.Id,
+            entry.AttendanceRecordId,
+            entry.EmployeeId,
+            entry.EmployeeName,
+            entry.ActorName,
+            entry.ActorRole,
+            entry.Action,
+            entry.Details,
+            entry.OccurredAtUtc))
+        .ToArrayAsync();
+    return Results.Ok(entries);
+});
+
 admin.MapGet("/attendance-change-requests", async (AppDbContext database) =>
 {
     var requests = await database.AttendanceChangeRequests.AsNoTracking()
@@ -453,6 +527,9 @@ admin.MapPost("/attendance-change-requests/{id}/review", async (
     if (!review.Approve && string.IsNullOrWhiteSpace(reviewNote))
         return Results.BadRequest(new { message = "Añade un motivo para rechazar la solicitud." });
 
+    Guid? affectedRecordId = Guid.TryParse(change.AttendanceRecordId, out var linkedRecordId)
+        ? linkedRecordId
+        : null;
     if (review.Approve)
     {
         var targetId = string.IsNullOrWhiteSpace(change.AttendanceRecordId)
@@ -490,9 +567,11 @@ admin.MapPost("/attendance-change-requests/{id}/review", async (
 
         if (target is null)
         {
+            var createdRecordId = Guid.NewGuid();
+            affectedRecordId = createdRecordId;
             database.AttendanceRecords.Add(new AttendanceRecord
             {
-                Id = Guid.NewGuid(),
+                Id = createdRecordId,
                 EmployeeId = change.EmployeeId,
                 EmployeeName = change.EmployeeName,
                 WorksiteId = change.WorksiteId,
@@ -502,6 +581,7 @@ admin.MapPost("/attendance-change-requests/{id}/review", async (
         }
         else
         {
+            affectedRecordId = target.Id;
             target.ClockIn = change.ClockIn;
             target.ClockOut = change.ClockOut;
             target.WorksiteId = change.WorksiteId;
@@ -514,11 +594,26 @@ admin.MapPost("/attendance-change-requests/{id}/review", async (
     }
 
     var reviewerId = principal.FindFirstValue("sub");
-    var reviewer = reviewerId is null ? null : await users.FindByIdAsync(reviewerId);
+    if (reviewerId is null) return Results.Unauthorized();
+    var reviewer = await users.FindByIdAsync(reviewerId);
     change.ReviewedAtUtc = DateTime.UtcNow;
     change.ReviewedByUserId = reviewerId;
     change.ReviewedByName = reviewer?.FullName ?? principal.FindFirstValue("name") ?? "Administración";
     change.ReviewNote = string.IsNullOrWhiteSpace(reviewNote) ? null : reviewNote;
+    database.AttendanceAuditEntries.Add(new AttendanceAuditEntry
+    {
+        AttendanceRecordId = affectedRecordId,
+        EmployeeId = change.EmployeeId,
+        EmployeeName = change.EmployeeName,
+        ActorUserId = reviewerId,
+        ActorName = change.ReviewedByName ?? "Administración",
+        ActorRole = "Admin",
+        Action = review.Approve ? "Corrección aprobada" : "Solicitud rechazada",
+        Details = review.Approve
+            ? $"{change.OriginalClockIn?.ToString("dd/MM/yyyy HH:mm") ?? "Sin registro"} – {change.OriginalClockOut?.ToString("HH:mm") ?? "sin registro"} → {change.ClockIn:dd/MM/yyyy HH:mm} – {change.ClockOut:HH:mm} · {change.OriginalWorksiteName ?? "Sin obra"} → {change.WorksiteName}. Motivo: {change.Reason}{(string.IsNullOrWhiteSpace(reviewNote) ? "" : $" Nota: {reviewNote}")}"
+            : $"Solicitud para {change.ClockIn:dd/MM/yyyy HH:mm} – {change.ClockOut:HH:mm} en {change.WorksiteName}. Motivo del trabajador: {change.Reason}. Rechazo: {reviewNote}",
+        OccurredAtUtc = change.ReviewedAtUtc!.Value
+    });
     await database.SaveChangesAsync();
     return Results.Ok(ToChangeRequestResponse(change));
 });
@@ -555,7 +650,7 @@ admin.MapPost("/workers", async (
     }
 
     return Results.Created($"/api/admin/workers/{worker.Id}",
-        new WorkerResponse(worker.Id, worker.FullName, worker.Email!, worker.IsActive, ["Trabajador"]));
+        new WorkerResponse(worker.Id, worker.FullName, worker.Email!, worker.IsActive, ["Trabajador"], worker.ProfilePhoto));
 });
 
 admin.MapPut("/workers/{id}/active", async (
@@ -574,7 +669,7 @@ admin.MapPut("/workers/{id}/active", async (
     worker.IsActive = request.IsActive;
     await users.UpdateAsync(worker);
     var roles = await users.GetRolesAsync(worker);
-    return Results.Ok(new WorkerResponse(worker.Id, worker.FullName, worker.Email ?? "", worker.IsActive, roles.ToArray()));
+    return Results.Ok(new WorkerResponse(worker.Id, worker.FullName, worker.Email ?? "", worker.IsActive, roles.ToArray(), worker.ProfilePhoto));
 });
 
 var attendance = app.MapGroup("/api/attendance").RequireAuthorization();
@@ -702,6 +797,8 @@ attendance.MapPost("/clock-in", async (
         ClockIn = DateTime.UtcNow
     };
     database.AttendanceRecords.Add(record);
+    database.AttendanceAuditEntries.Add(CreateAttendanceAuditEntry(
+        principal, record, "Entrada registrada", $"Entrada en {worksite.Name}."));
     try
     {
         await database.SaveChangesAsync();
@@ -728,6 +825,8 @@ attendance.MapPost("/clock-out", async (ClaimsPrincipal principal, AppDbContext 
         record.BreakStartedAt = null;
     }
     record.ClockOut = now;
+    database.AttendanceAuditEntries.Add(CreateAttendanceAuditEntry(
+        principal, record, "Salida registrada", $"Salida registrada a las {now:HH:mm} UTC. Pausas acumuladas: {record.BreakDurationSeconds / 60} min."));
     await database.SaveChangesAsync();
     return Results.Ok(await ToResponseAsync(record, database));
 }).RequireAuthorization(policy => policy.RequireRole("Trabajador", "Admin"));
@@ -739,6 +838,8 @@ attendance.MapPost("/break-start", async (ClaimsPrincipal principal, AppDbContex
     if (record.BreakStartedAt is not null) return Results.Conflict(new { message = "Ya estás en una pausa." });
 
     record.BreakStartedAt = DateTime.UtcNow;
+    database.AttendanceAuditEntries.Add(CreateAttendanceAuditEntry(
+        principal, record, "Pausa iniciada", $"Pausa iniciada a las {record.BreakStartedAt.Value:HH:mm} UTC."));
     await database.SaveChangesAsync();
     return Results.Ok(await ToResponseAsync(record, database));
 }).RequireAuthorization(policy => policy.RequireRole("Trabajador", "Admin"));
@@ -753,9 +854,11 @@ attendance.MapPost("/break-end", async (ClaimsPrincipal principal, AppDbContext 
     var now = DateTime.UtcNow;
     record.BreakDurationSeconds += (long)(now - breakStarted).TotalSeconds;
     record.BreakStartedAt = null;
+    database.AttendanceAuditEntries.Add(CreateAttendanceAuditEntry(
+        principal, record, "Pausa finalizada", $"Pausa de {(long)(now - breakStarted).TotalMinutes} min finalizada; total acumulado: {record.BreakDurationSeconds / 60} min."));
     await database.SaveChangesAsync();
     return Results.Ok(await ToResponseAsync(record, database));
-}).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
+}).RequireAuthorization(policy => policy.RequireRole("Trabajador", "Admin"));
 
 if (serveFrontend)
     app.MapFallbackToFile("index.html");
@@ -768,6 +871,28 @@ static async Task<AttendanceRecord?> GetOpenRecordAsync(ClaimsPrincipal principa
     if (employeeId is null) return null;
     return await database.AttendanceRecords
         .FirstOrDefaultAsync(record => record.EmployeeId == employeeId && record.ClockOut == null);
+}
+
+static AttendanceAuditEntry CreateAttendanceAuditEntry(
+    ClaimsPrincipal principal,
+    AttendanceRecord record,
+    string action,
+    string details)
+{
+    var actorId = principal.FindFirstValue("sub")
+        ?? throw new InvalidOperationException("La sesión no contiene un identificador de usuario.");
+    return new AttendanceAuditEntry
+    {
+        AttendanceRecordId = record.Id,
+        EmployeeId = record.EmployeeId,
+        EmployeeName = record.EmployeeName,
+        ActorUserId = actorId,
+        ActorName = principal.FindFirstValue("name") ?? record.EmployeeName,
+        ActorRole = principal.IsInRole("Admin") ? "Admin" : "Trabajador",
+        Action = action,
+        Details = details,
+        OccurredAtUtc = DateTime.UtcNow
+    };
 }
 
 static async Task<AttendanceResponse> ToResponseAsync(AttendanceRecord record, AppDbContext database)
@@ -803,6 +928,7 @@ static AttendanceChangeRequestResponse ToChangeRequestResponse(AttendanceChangeR
 record LoginRequest(string Email, string Password);
 record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 record ProfileUpdateRequest(string FullName, string Email);
+record ProfilePhotoUpdateRequest(string? ProfilePhoto);
 record ForgotPasswordRequest(string Email);
 record ResetPasswordRequest(string Email, string Token, string NewPassword);
 record WorksiteRequest(string Name, string? Location);
@@ -818,7 +944,7 @@ record AttendanceChangeCreateRequest(
     string Reason);
 record AttendanceChangeReviewRequest(bool Approve, string? Note);
 record WorksiteResponse(int Id, string Name, string? Location, bool IsActive);
-record WorkerResponse(string Id, string FullName, string Email, bool IsActive, string[] Roles);
+record WorkerResponse(string Id, string FullName, string Email, bool IsActive, string[] Roles, string? ProfilePhoto);
 record AttendanceResponse(
     Guid Id,
     string EmployeeId,
@@ -829,6 +955,16 @@ record AttendanceResponse(
     DateTime? ClockOut,
     DateTime? BreakStartedAt,
     long BreakDurationSeconds);
+record AttendanceAuditResponse(
+    Guid Id,
+    Guid? AttendanceRecordId,
+    string EmployeeId,
+    string EmployeeName,
+    string ActorName,
+    string ActorRole,
+    string Action,
+    string Details,
+    DateTime OccurredAtUtc);
 record AttendanceChangeRequestResponse(
     string Id,
     string EmployeeId,

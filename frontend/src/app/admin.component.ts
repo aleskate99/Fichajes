@@ -4,7 +4,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { AdminService, WorkerAccount } from './admin.service';
+import { AdminService, AttendanceAuditEntry, WorkerAccount } from './admin.service';
 import { AuthService } from './auth.service';
 import { attendanceCsvFilename, buildAttendanceCsv } from './attendance-export';
 import { AttendanceChangeRequest, AttendanceRecord, Worksite } from './attendance.service';
@@ -23,7 +23,16 @@ export class AdminComponent {
   readonly workers = signal<WorkerAccount[]>([]);
   readonly attendanceRecords = signal<AttendanceRecord[]>([]);
   readonly currentAttendance = signal<AttendanceRecord[]>([]);
+  readonly workersLoaded = signal(false);
+  readonly attendanceLoaded = signal(false);
+  readonly currentAttendanceLoaded = signal(false);
   readonly attendanceChangeRequests = signal<AttendanceChangeRequest[]>([]);
+  readonly auditEntries = signal<AttendanceAuditEntry[]>([]);
+  readonly auditBusy = signal(false);
+  readonly auditError = signal('');
+  readonly auditFrom = signal(AdminComponent.localDateValue(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
+  readonly auditTo = signal(AdminComponent.localDateValue(new Date()));
+  readonly auditWorkerId = signal('');
   readonly pendingChangeRequestCount = computed(() =>
     this.attendanceChangeRequests().filter((request) => request.status === 'Pendiente').length,
   );
@@ -49,6 +58,8 @@ export class AdminComponent {
   });
   readonly workerSearch = signal('');
   readonly activeWorkers = computed(() => this.workers().filter((worker) => worker.isActive).length);
+  readonly periodWorkedSeconds = computed(() => this.attendanceRecords().reduce((total, record) => total + this.workedSeconds(record), 0));
+  readonly overviewLoading = computed(() => !this.workersLoaded() || !this.attendanceLoaded() || !this.currentAttendanceLoaded());
   readonly workersOnBreak = computed(() => this.currentAttendance().filter((record) => !!record.breakStartedAt).length);
   readonly staleCurrentAttendance = computed(() => this.currentAttendance().filter((record) =>
     Date.now() - Date.parse(record.clockIn) >= 12 * 60 * 60 * 1000,
@@ -62,12 +73,14 @@ export class AdminComponent {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  readonly connectionIssue = signal(false);
 
   constructor() {
     this.reload();
     this.loadAttendance();
     this.loadCurrentAttendance();
     this.loadAttendanceChangeRequests();
+    this.loadAttendanceAudit();
   }
 
   reload(): void {
@@ -76,8 +89,8 @@ export class AdminComponent {
       error: (error: HttpErrorResponse) => this.showError(error),
     });
     this.admin.getWorkers().subscribe({
-      next: (workers) => this.workers.set(workers),
-      error: (error: HttpErrorResponse) => this.showError(error),
+      next: (workers) => { this.workers.set(workers); this.workersLoaded.set(true); },
+      error: (error: HttpErrorResponse) => { this.showError(error); this.workersLoaded.set(true); },
     });
   }
 
@@ -99,10 +112,13 @@ export class AdminComponent {
     }).subscribe({
       next: (records) => {
         this.attendanceRecords.set(records);
+        this.attendanceLoaded.set(true);
         this.attendanceBusy.set(false);
       },
       error: (error: HttpErrorResponse) => {
         this.attendanceError.set(error.error?.message ?? 'No se pudieron cargar los fichajes.');
+        this.setConnectionIssue(error);
+        this.attendanceLoaded.set(true);
         this.attendanceBusy.set(false);
       },
     });
@@ -115,10 +131,13 @@ export class AdminComponent {
     this.admin.getCurrentAttendance().subscribe({
       next: (records) => {
         this.currentAttendance.set(records);
+        this.currentAttendanceLoaded.set(true);
         this.currentAttendanceBusy.set(false);
       },
       error: (error: HttpErrorResponse) => {
         this.currentAttendanceError.set(error.error?.message ?? 'No se pudo cargar la jornada actual.');
+        this.setConnectionIssue(error);
+        this.currentAttendanceLoaded.set(true);
         this.currentAttendanceBusy.set(false);
       },
     });
@@ -128,6 +147,25 @@ export class AdminComponent {
     this.admin.getAttendanceChangeRequests().subscribe({
       next: (requests) => this.attendanceChangeRequests.set(requests),
       error: (error: HttpErrorResponse) => this.showError(error),
+    });
+  }
+
+  loadAttendanceAudit(): void {
+    const from = this.auditFrom();
+    const to = this.auditTo();
+    if (from && to && from > to) {
+      this.auditError.set('La fecha inicial no puede ser posterior a la fecha final.');
+      return;
+    }
+    this.auditBusy.set(true);
+    this.auditError.set('');
+    this.admin.getAttendanceAudit({ from, to, workerId: this.auditWorkerId() }).subscribe({
+      next: (entries) => { this.auditEntries.set(entries); this.auditBusy.set(false); },
+      error: (error: HttpErrorResponse) => {
+        this.auditError.set(error.error?.message ?? 'No se pudo cargar la trazabilidad.');
+        this.setConnectionIssue(error);
+        this.auditBusy.set(false);
+      },
     });
   }
 
@@ -154,6 +192,7 @@ export class AdminComponent {
           : `Solicitud de ${updated.employeeName} rechazada.`);
         this.loadAttendance();
         this.loadCurrentAttendance();
+        this.loadAttendanceAudit();
       },
       error: (error: HttpErrorResponse) => {
         this.showError(error);
@@ -195,6 +234,23 @@ export class AdminComponent {
 
   attendanceStatus(record: AttendanceRecord): string {
     return record.clockOut ? 'Completada' : record.breakStartedAt ? 'En pausa' : 'En curso';
+  }
+
+  workerPhoto(employeeId: string): string | null {
+    return this.workers().find((worker) => worker.id === employeeId)?.profilePhoto ?? null;
+  }
+
+  retryDashboardData(): void {
+    this.connectionIssue.set(false);
+    this.error.set('');
+    this.attendanceError.set('');
+    this.currentAttendanceError.set('');
+    this.auditError.set('');
+    this.reload();
+    this.loadAttendance();
+    this.loadCurrentAttendance();
+    this.loadAttendanceChangeRequests();
+    this.loadAttendanceAudit();
   }
 
   createWorksite(form: NgForm): void {
@@ -264,7 +320,16 @@ export class AdminComponent {
   }
 
   private showError(error: HttpErrorResponse): void {
+    this.setConnectionIssue(error);
+    if (this.connectionIssue()) {
+      this.error.set('No se pudo conectar con Fichappjes. Comprueba la conexión e inténtalo de nuevo.');
+      return;
+    }
     this.error.set(error.error?.message ?? error.error?.errors?.join(' ') ?? 'No se pudo completar la operación.');
+  }
+
+  private setConnectionIssue(error: HttpErrorResponse): void {
+    if ([0, 502, 503, 504].includes(error.status)) this.connectionIssue.set(true);
   }
 
   private static localDateValue(date: Date): string {

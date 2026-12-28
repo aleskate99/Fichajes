@@ -9,6 +9,19 @@ export interface WorkerAccount {
   email: string;
   isActive: boolean;
   roles: string[];
+  profilePhoto: string | null;
+}
+
+export interface AttendanceAuditEntry {
+  id: string;
+  attendanceRecordId: string | null;
+  employeeId: string;
+  employeeName: string;
+  actorName: string;
+  actorRole: string;
+  action: string;
+  details: string;
+  occurredAtUtc: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -57,6 +70,20 @@ export class AdminService {
 
   getAttendanceChangeRequests(): Observable<AttendanceChangeRequest[]> {
     return this.http.get<AttendanceChangeRequest[]>('/api/admin/attendance-change-requests');
+  }
+
+  getAttendanceAudit(filters: { from: string; to: string; workerId: string }): Observable<AttendanceAuditEntry[]> {
+    let params = new HttpParams();
+    if (filters.from) {
+      params = params.set('from', new Date(`${filters.from}T00:00:00`).toISOString());
+    }
+    if (filters.to) {
+      const endExclusive = new Date(`${filters.to}T00:00:00`);
+      endExclusive.setDate(endExclusive.getDate() + 1);
+      params = params.set('to', endExclusive.toISOString());
+    }
+    if (filters.workerId) params = params.set('workerId', filters.workerId);
+    return this.http.get<AttendanceAuditEntry[]>('/api/admin/attendance-audit', { params });
   }
 
   reviewAttendanceChangeRequest(id: string, approve: boolean, note: string): Observable<AttendanceChangeRequest> {

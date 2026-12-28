@@ -42,6 +42,14 @@ export class AuthService {
     );
   }
 
+  getProfilePhoto(): Observable<{ profilePhoto: string | null }> {
+    return this.http.get<{ profilePhoto: string | null }>('/api/auth/profile-photo');
+  }
+
+  updateProfilePhoto(profilePhoto: string | null): Observable<{ profilePhoto: string | null }> {
+    return this.http.put<{ profilePhoto: string | null }>('/api/auth/profile-photo', { profilePhoto });
+  }
+
   changePassword(currentPassword: string, newPassword: string): Observable<void> {
     return this.http.post<void>('/api/auth/change-password', { currentPassword, newPassword });
   }

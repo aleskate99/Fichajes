@@ -1,35 +1,57 @@
 ﻿<main class="page-shell">
+  <a class="skip-link" href="#jornada">Saltar al contenido principal</a>
   <header class="topbar">
-    <a class="brand" routerLink="/" aria-label="Reco Duero, inicio">
-      <img class="brand-logo" src="/reco-duero-logo.png" alt="Reco Duero Construcciones" />
-    </a>
-    <div class="user-nav">
-      <button class="profile-avatar-button" type="button" (click)="profilePhotoInput.click()" aria-label="Cambiar foto de perfil" title="Cambiar foto de perfil">
+    <div class="topbar-brand">
+      <button class="profile-avatar-button" type="button" (click)="profilePhotoInput.click()" [disabled]="profilePhotoBusy()" [attr.aria-busy]="profilePhotoBusy()" aria-label="Cambiar foto de perfil" title="Cambiar foto de perfil">
         @if (profilePhoto(); as photo) { <img [src]="photo" alt="" /> } @else { <span>{{ employeeInitials() }}</span> }
         <span class="profile-avatar-edit" aria-hidden="true">✎</span>
       </button>
-      <input #profilePhotoInput class="profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Seleccionar foto de perfil" (change)="saveProfilePhoto(profilePhotoInput)" />
+      <input #profilePhotoInput class="profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Seleccionar foto de perfil" [disabled]="profilePhotoBusy()" (change)="saveProfilePhoto(profilePhotoInput)" />
+      <a class="brand" routerLink="/" aria-label="Reco Duero, inicio">
+        <img class="brand-logo" src="/reco-duero-logo.png" alt="Reco Duero Construcciones" />
+      </a>
+    </div>
+    <div class="user-nav">
       <span class="workspace-label"><span class="nav-dot" aria-hidden="true"></span> ZAMORA <strong>·</strong> {{ employeeName() }}</span>
       @if (isAdmin()) { <a class="nav-link" routerLink="/admin">Administración</a> }
-      <button type="button" class="text-button" (click)="openProfileForm()">Mi perfil</button>
-      <button type="button" class="text-button" (click)="openPasswordForm()">Cambiar contraseña</button>
-      <button type="button" class="text-button" (click)="logout()">Cerrar sesión</button>
+      <details #accountMenu class="account-menu">
+        <summary class="account-trigger"><span class="account-trigger-icon" aria-hidden="true">☰</span> Cuenta</summary>
+        <div class="account-menu-panel">
+          <p class="account-menu-label">PERSONALIZACIÓN Y SEGURIDAD</p>
+          <button type="button" (click)="accountMenu.open = false; openProfileForm()">Mi perfil <span>›</span></button>
+          <button type="button" (click)="accountMenu.open = false; openPasswordForm()">Cambiar contraseña <span>›</span></button>
+          <div class="account-menu-divider"></div>
+          <button type="button" class="account-logout" (click)="accountMenu.open = false; logout()">Cerrar sesión</button>
+        </div>
+      </details>
     </div>
   </header>
 
   @if (profilePhotoError()) { <p class="profile-photo-error" role="alert">{{ profilePhotoError() }}</p> }
+  @if (profilePhotoNotice()) { <p class="profile-photo-notice" role="status">{{ profilePhotoNotice() }}</p> }
 
-  @if (staleOpenRecord(); as stale) {
-    <aside class="dashboard-alert" role="alert"><span class="dashboard-alert-icon" aria-hidden="true">!</span><p><strong>Jornada abierta desde hace más de 12 horas</strong><span>Entrada {{ stale.clockIn | date: 'd MMM, HH:mm' }} en {{ stale.siteName }}. Comprueba el fichaje y registra la salida cuando corresponda.</span></p></aside>
-  }
-  @if (pendingChangeRequestCount()) {
-    <aside class="dashboard-alert dashboard-alert-info" role="status"><span class="dashboard-alert-icon" aria-hidden="true">i</span><p><strong>{{ pendingChangeRequestCount() }} {{ pendingChangeRequestCount() === 1 ? 'solicitud pendiente' : 'solicitudes pendientes' }}</strong><span>Administración todavía no ha revisado tus correcciones de fichaje.</span></p></aside>
-  }
+  <section class="notification-center" aria-labelledby="notification-center-title" aria-live="polite" aria-relevant="additions text">
+    <div class="notification-center-heading"><div><p class="eyebrow">AL DÍA</p><h2 id="notification-center-title">Avisos y actividad</h2></div><span class="notification-count" [class.notification-count-clear]="!notificationCount()">{{ notificationCount() }}</span></div>
+    <div class="notification-list">
+      @if (staleOpenRecord(); as stale) {
+        <article class="notification-item notification-warning"><span class="notification-symbol" aria-hidden="true">!</span><div><strong>Comprueba tu jornada abierta</strong><p>Entrada {{ stale.clockIn | date: 'd MMM, HH:mm' }} en {{ stale.siteName }}. Lleva más de 12 horas activa.</p></div><a href="#jornada">Ir al fichaje</a></article>
+      }
+      @if (pendingChangeRequestCount()) {
+        <article class="notification-item"><span class="notification-symbol" aria-hidden="true">…</span><div><strong>{{ pendingChangeRequestCount() }} {{ pendingChangeRequestCount() === 1 ? 'solicitud pendiente' : 'solicitudes pendientes' }}</strong><p>Administración todavía no ha revisado estas correcciones.</p></div><a href="#incidencias">Ver solicitudes</a></article>
+      }
+      @for (request of reviewedChangeRequests(); track request.id) {
+        <article class="notification-item"><span class="notification-symbol" [class.notification-approved]="request.status === 'Aprobada'" [class.notification-rejected]="request.status === 'Rechazada'" aria-hidden="true">{{ request.status === 'Aprobada' ? '✓' : '×' }}</span><div><strong>Solicitud {{ request.status === 'Aprobada' ? 'aprobada' : 'rechazada' }}</strong><p>{{ request.clockIn | date: 'd MMM yyyy' }} · {{ request.reviewNote || request.worksiteName }}</p></div><a href="#incidencias">Ver detalle</a></article>
+      } @empty {
+        @if (!changeRequestsLoaded()) { <p class="notifications-empty" role="status">Actualizando avisos…</p> }
+        @else if (!notificationCount()) { <p class="notifications-empty">No tienes avisos pendientes. Todo está al día.</p> }
+      }
+    </div>
+  </section>
 
   @if (passwordNotice()) { <p class="admin-message admin-notice" role="status">{{ passwordNotice() }}</p> }
   @if (profileFormOpen()) {
     <div class="password-dialog-backdrop" (click)="closeProfileForm()">
-      <section class="password-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closeProfileForm()">
+      <section id="profile-dialog" #profileDialog class="password-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title" tabindex="-1" [attr.aria-busy]="profileBusy()" (click)="$event.stopPropagation()" (keydown.escape)="closeProfileForm()" (keydown)="trapDialogFocus($event, profileDialog)">
         <div class="password-dialog-heading"><div><p class="eyebrow">DATOS DE LA CUENTA</p><h2 id="profile-dialog-title">Mi perfil</h2></div><button class="password-dialog-close" type="button" aria-label="Cerrar" (click)="closeProfileForm()" [disabled]="profileBusy()">×</button></div>
         <p class="password-dialog-copy">Actualiza el nombre y el correo que usas para entrar.</p>
         <form class="password-form" (ngSubmit)="saveProfile()">
@@ -45,7 +67,7 @@
   }
   @if (passwordFormOpen()) {
     <div class="password-dialog-backdrop" (click)="closePasswordForm()">
-      <section class="password-dialog" role="dialog" aria-modal="true" aria-labelledby="password-dialog-title" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closePasswordForm()">
+      <section id="password-dialog" #passwordDialog class="password-dialog" role="dialog" aria-modal="true" aria-labelledby="password-dialog-title" tabindex="-1" [attr.aria-busy]="passwordBusy()" (click)="$event.stopPropagation()" (keydown.escape)="closePasswordForm()" (keydown)="trapDialogFocus($event, passwordDialog)">
         <div class="password-dialog-heading"><div><p class="eyebrow">SEGURIDAD DE LA CUENTA</p><h2 id="password-dialog-title">Cambiar contraseña</h2></div><button class="password-dialog-close" type="button" aria-label="Cerrar" (click)="closePasswordForm()" [disabled]="passwordBusy()">×</button></div>
         <p class="password-dialog-copy">Confirma tu contraseña actual y elige una nueva.</p>
         <form class="password-form" #passwordForm="ngForm" (ngSubmit)="changePassword(currentPassword.value, newPassword.value)">
@@ -70,7 +92,7 @@
   </section>
 
   <section class="dashboard" aria-label="Fichaje y actividad">
-    <article class="clock-card">
+    <article id="jornada" class="clock-card" tabindex="-1">
       <div class="card-heading">
         <div><p class="eyebrow">FICHAJE DE HOY</p><h2>{{ activeRecord() ? 'Jornada en curso' : '¿Listo para empezar?' }}</h2></div>
         <span class="status" [class.status-active]="activeRecord()"><span class="status-dot"></span>{{ isOnBreak() ? 'En pausa' : activeRecord() ? 'En obra' : 'Pendiente' }}</span>
@@ -100,6 +122,7 @@
       }
 
       @if (error()) { <p class="error-message" role="alert">{{ error() }}</p> }
+      @if (connectionIssue()) { <button type="button" class="connection-retry" (click)="retryDashboardData()">Reintentar carga <span aria-hidden="true">↻</span></button> }
 
       <div class="actions">
         @if (activeRecord()) {
@@ -134,7 +157,7 @@
         </div>
       </article>
 
-      <article class="calendar-card" aria-labelledby="attendance-calendar-title">
+      <article id="calendario" class="calendar-card" aria-labelledby="attendance-calendar-title" tabindex="-1">
         <div class="calendar-heading">
           <div><p class="eyebrow">VISTA MENSUAL</p><h2 id="attendance-calendar-title">Calendario de fichajes</h2></div>
           <div class="calendar-controls">
@@ -172,7 +195,7 @@
         </div>
       </article>
 
-      <article class="incident-card" aria-labelledby="incident-title">
+      <article id="incidencias" class="incident-card" aria-labelledby="incident-title" tabindex="-1">
         <div class="incident-heading"><div><p class="eyebrow">¿FALTA ALGO?</p><h2 id="incident-title">Solicitar corrección</h2></div><span class="incident-heading-icon" aria-hidden="true">↗</span></div>
         <p class="incident-intro">Envía el horario correcto y el motivo. Administración revisará la solicitud antes de modificar el registro.</p>
         @if (changeRequestNotice()) { <p class="incident-notice" role="status">{{ changeRequestNotice() }}</p> }
@@ -210,7 +233,7 @@
         </div>
       </article>
 
-      <article class="history-card">
+      <article id="historial" class="history-card" tabindex="-1">
         <div class="history-heading">
           <div><p class="eyebrow">ACTIVIDAD RECIENTE</p><h2>Últimos registros</h2></div>
           <div class="history-actions">
@@ -244,4 +267,10 @@
     </aside>
   </section>
   <footer class="page-footer"><span>RECO DUERO <i>·</i> Construcción en Zamora</span><span>CONTROL HORARIO <i>·</i> USO INTERNO</span></footer>
+  <nav class="mobile-bottom-nav" aria-label="Navegación principal">
+    <button type="button" class="mobile-nav-top" (click)="scrollToTop()" [class.mobile-nav-active]="activeNavSection() === 'jornada'" [attr.aria-current]="activeNavSection() === 'jornada' ? 'location' : null"><span aria-hidden="true">⌂</span><small>Inicio</small></button>
+    <a href="#calendario" [class.mobile-nav-active]="activeNavSection() === 'calendario'" [attr.aria-current]="activeNavSection() === 'calendario' ? 'location' : null"><span aria-hidden="true">▦</span><small>Calendario</small></a>
+    <a href="#historial" [class.mobile-nav-active]="activeNavSection() === 'historial'" [attr.aria-current]="activeNavSection() === 'historial' ? 'location' : null"><span aria-hidden="true">≡</span><small>Historial</small></a>
+    <button type="button" (click)="openProfileForm()"><span aria-hidden="true">◎</span><small>Perfil</small></button>
+  </nav>
 </main>

@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -28,6 +28,8 @@ export class AttendanceComponent {
   private readonly attendance = inject(AttendanceService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private dialogReturnFocus: HTMLElement | null = null;
   readonly employeeName = computed(() => this.auth.user()?.name ?? 'equipo');
   readonly employeeInitials = computed(() => {
     const words = this.employeeName().trim().split(/\s+/).filter(Boolean);
@@ -37,10 +39,13 @@ export class AttendanceComponent {
   });
   readonly profilePhoto = signal<string | null>(this.readProfilePhoto());
   readonly profilePhotoError = signal('');
+  readonly profilePhotoNotice = signal('');
+  readonly profilePhotoBusy = signal(false);
   readonly worksites = signal<Worksite[]>([]);
   readonly selectedWorksiteId = signal<number | null>(Number(sessionStorage.getItem('fichappjes.worksiteId')) || null);
   readonly records = signal<AttendanceRecord[]>([]);
   readonly changeRequests = signal<AttendanceChangeRequest[]>([]);
+  readonly changeRequestsLoaded = signal(false);
   readonly changeRequestBusy = signal(false);
   readonly changeRequestError = signal('');
   readonly changeRequestNotice = signal('');
@@ -96,6 +101,7 @@ export class AttendanceComponent {
   readonly showAllHistory = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
+  readonly connectionIssue = signal(false);
   readonly passwordFormOpen = signal(false);
   readonly passwordBusy = signal(false);
   readonly passwordError = signal('');
@@ -106,6 +112,7 @@ export class AttendanceComponent {
   readonly profileName = signal('');
   readonly profileEmail = signal('');
   readonly now = signal(Date.now());
+  readonly activeNavSection = signal('jornada');
   readonly activeRecord = computed(() => this.records().find((record) => !record.clockOut) ?? null);
   readonly isOnBreak = computed(() => !!this.activeRecord()?.breakStartedAt);
   readonly todayRecords = computed(() => {
@@ -176,6 +183,12 @@ export class AttendanceComponent {
   readonly pendingChangeRequestCount = computed(() =>
     this.changeRequests().filter((request) => request.status === 'Pendiente').length,
   );
+  readonly reviewedChangeRequests = computed(() => this.changeRequests()
+    .filter((request) => request.status !== 'Pendiente')
+    .slice(0, 3));
+  readonly notificationCount = computed(() =>
+    (this.staleOpenRecord() ? 1 : 0) + this.pendingChangeRequestCount() + this.reviewedChangeRequests().length,
+  );
   readonly staleOpenRecord = computed(() => {
     const record = this.activeRecord();
     return record && this.now() - Date.parse(record.clockIn) >= 12 * 60 * 60 * 1000 ? record : null;
@@ -186,6 +199,71 @@ export class AttendanceComponent {
     this.loadWorksites();
     this.loadRecords();
     this.loadChangeRequests();
+    this.loadProfilePhoto();
+    queueMicrotask(() => this.observeMobileSections());
+  }
+
+  scrollToTop(): void {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+  }
+
+  trapDialogFocus(event: KeyboardEvent, dialog: HTMLElement): void {
+    if (event.key !== 'Tab') return;
+    const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    )).filter((control) => control.getClientRects().length > 0);
+    if (!controls.length) {
+      event.preventDefault();
+      dialog.focus();
+      return;
+    }
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog)) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  private observeMobileSections(): void {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const sections = ['jornada', 'calendario', 'historial']
+      .map((id) => document.getElementById(id))
+      .filter((element): element is HTMLElement => !!element);
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (visible) this.activeNavSection.set(visible.target.id);
+    }, { rootMargin: '-15% 0px -68% 0px', threshold: 0 });
+    sections.forEach((section) => observer.observe(section));
+    this.destroyRef.onDestroy(() => observer.disconnect());
+  }
+
+  private rememberDialogFocus(): void {
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.dialogReturnFocus = active?.closest('.account-menu-panel')
+      ? active.closest('details')?.querySelector('summary') ?? active
+      : active;
+  }
+
+  private focusDialog(dialogId: string): void {
+    setTimeout(() => {
+      const dialogIsOpen = dialogId === 'profile-dialog' ? this.profileFormOpen() : this.passwordFormOpen();
+      if (dialogIsOpen) document.getElementById(dialogId)?.focus();
+    });
+  }
+
+  private restoreDialogFocus(): void {
+    const returnFocus = this.dialogReturnFocus;
+    this.dialogReturnFocus = null;
+    setTimeout(() => {
+      if (returnFocus?.isConnected) returnFocus.focus();
+      else document.querySelector<HTMLElement>('.account-trigger')?.focus();
+    });
   }
 
   loadWorksites(): void {
@@ -213,6 +291,7 @@ export class AttendanceComponent {
     input.value = '';
     if (!file) return;
     this.profilePhotoError.set('');
+    this.profilePhotoNotice.set('');
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       this.profilePhotoError.set('Elige una imagen JPG, PNG o WebP.');
       return;
@@ -249,11 +328,25 @@ export class AttendanceComponent {
         size,
         size,
       );
-      const photo = canvas.toDataURL('image/jpeg', 0.84);
-      const key = this.profilePhotoStorageKey();
-      if (!key) return;
-      localStorage.setItem(key, photo);
-      this.profilePhoto.set(photo);
+      let photo = '';
+      for (const quality of [0.84, 0.72, 0.6, 0.48]) {
+        photo = canvas.toDataURL('image/jpeg', quality);
+        const base64 = photo.slice(photo.indexOf(',') + 1);
+        if (base64.length * 0.75 <= 65_536) break;
+      }
+      this.profilePhotoBusy.set(true);
+      this.auth.updateProfilePhoto(photo).subscribe({
+        next: (result) => {
+          this.profilePhoto.set(result.profilePhoto);
+          this.cacheProfilePhoto(result.profilePhoto);
+          this.profilePhotoBusy.set(false);
+          this.profilePhotoNotice.set('Foto de perfil guardada en tu cuenta.');
+        },
+        error: (error: HttpErrorResponse) => {
+          this.profilePhotoBusy.set(false);
+          this.profilePhotoError.set(error.error?.message ?? 'No se pudo guardar la foto. Comprueba la conexión e inténtalo de nuevo.');
+        },
+      });
     } catch {
       this.profilePhotoError.set('No se pudo guardar la foto. Prueba con otra imagen.');
     } finally {
@@ -270,8 +363,8 @@ export class AttendanceComponent {
 
   loadChangeRequests(): void {
     this.attendance.getChangeRequests().subscribe({
-      next: (requests) => this.changeRequests.set(requests),
-      error: (error: HttpErrorResponse) => this.showError(error),
+      next: (requests) => { this.changeRequests.set(requests); this.changeRequestsLoaded.set(true); },
+      error: (error: HttpErrorResponse) => { this.showError(error); this.changeRequestsLoaded.set(true); },
     });
   }
 
@@ -398,6 +491,15 @@ export class AttendanceComponent {
     this.showAllHistory.set(false);
   }
 
+  retryDashboardData(): void {
+    this.connectionIssue.set(false);
+    this.error.set('');
+    this.loadWorksites();
+    this.loadRecords();
+    this.loadChangeRequests();
+    this.loadProfilePhoto();
+  }
+
   private localDateKey(date: Date): string {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -416,6 +518,26 @@ export class AttendanceComponent {
     return userId ? `fichappjes.profilePhoto:${userId}` : null;
   }
 
+  private loadProfilePhoto(): void {
+    this.auth.getProfilePhoto().subscribe({
+      next: ({ profilePhoto }) => {
+        const key = this.profilePhotoStorageKey();
+        if (profilePhoto) {
+          this.profilePhoto.set(profilePhoto);
+          this.cacheProfilePhoto(profilePhoto);
+        } else if (this.profilePhoto() && key) {
+          this.auth.updateProfilePhoto(this.profilePhoto()).subscribe({
+            next: ({ profilePhoto: savedPhoto }) => {
+              this.profilePhoto.set(savedPhoto);
+              this.cacheProfilePhoto(savedPhoto);
+            },
+          });
+        }
+      },
+      error: () => this.profilePhotoError.set('No se pudo cargar tu foto de perfil.'),
+    });
+  }
+
   private readProfilePhoto(): string | null {
     const key = this.profilePhotoStorageKey();
     if (!key) return null;
@@ -427,29 +549,43 @@ export class AttendanceComponent {
     }
   }
 
+  private cacheProfilePhoto(photo: string | null): void {
+    const key = this.profilePhotoStorageKey();
+    if (!key) return;
+    try {
+      if (photo) localStorage.setItem(key, photo);
+      else localStorage.removeItem(key);
+    } catch { /* The account API remains the source of truth when browser storage is unavailable. */ }
+  }
+
   logout(): void {
     this.auth.logout();
     void this.router.navigateByUrl('/login');
   }
 
   openPasswordForm(): void {
+    this.rememberDialogFocus();
     this.passwordError.set('');
     this.passwordNotice.set('');
     this.passwordFormOpen.set(true);
+    this.focusDialog('password-dialog');
   }
 
   openProfileForm(): void {
+    this.rememberDialogFocus();
     const user = this.auth.user();
     this.profileName.set(user?.name ?? '');
     this.profileEmail.set(user?.email ?? '');
     this.profileError.set('');
     this.profileFormOpen.set(true);
+    this.focusDialog('profile-dialog');
   }
 
   closeProfileForm(): void {
     if (this.profileBusy()) return;
     this.profileFormOpen.set(false);
     this.profileError.set('');
+    this.restoreDialogFocus();
   }
 
   saveProfile(): void {
@@ -460,6 +596,7 @@ export class AttendanceComponent {
       next: () => {
         this.profileBusy.set(false);
         this.profileFormOpen.set(false);
+        this.restoreDialogFocus();
         this.passwordNotice.set('Perfil actualizado.');
       },
       error: (error: HttpErrorResponse) => {
@@ -477,6 +614,7 @@ export class AttendanceComponent {
     if (this.passwordBusy()) return;
     this.passwordFormOpen.set(false);
     this.passwordError.set('');
+    this.restoreDialogFocus();
   }
 
   changePassword(currentPassword: string, newPassword: string): void {
@@ -488,6 +626,7 @@ export class AttendanceComponent {
       next: () => {
         this.passwordBusy.set(false);
         this.passwordFormOpen.set(false);
+        this.restoreDialogFocus();
         this.passwordNotice.set('Contraseña cambiada correctamente.');
       },
       error: (error: HttpErrorResponse) => {
@@ -535,7 +674,13 @@ export class AttendanceComponent {
       return;
     }
     if (error.status === 403) {
+      this.connectionIssue.set(false);
       this.error.set('Tu cuenta no tiene permisos para realizar esta acción.');
+      return;
+    }
+    this.connectionIssue.set([0, 502, 503, 504].includes(error.status));
+    if (this.connectionIssue()) {
+      this.error.set('No se pudo conectar con Fichappjes. Comprueba la conexión e inténtalo de nuevo.');
       return;
     }
     this.error.set(error.error?.message ?? 'No se pudo conectar con el servicio. Comprueba que la API esté iniciada.');
