@@ -70,7 +70,9 @@ Abre `http://localhost:4200`. También puedes usar el build ya compilado desde `
 - `POST /api/attendance/clock-in`, `clock-out`, `break-start` y `break-end`: operaciones de fichaje asociadas a la identidad del token.
 - `GET /api/health`: estado de la API.
 
-El token de acceso dura ocho horas. Antes de iniciar sesión se puede solicitar un enlace de restablecimiento de un solo uso, válido durante una hora. En producción, configura `SMTP__Host=smtp.gmail.com`, `SMTP__Port=587`, `SMTP__Username` con la cuenta de Gmail, `SMTP__Password` con una contraseña de aplicación de Google y `APP_PUBLIC_URL` con la URL pública de la aplicación. `SMTP__FromAddress` es opcional; si se omite, se usa la cuenta SMTP. No guardes estas credenciales en Git. La meta semanal de horas se personaliza por trabajador y queda guardada en el navegador de ese dispositivo.
+El token de acceso dura ocho horas. Antes de iniciar sesión se puede solicitar un enlace de restablecimiento de un solo uso, válido durante una hora. En producción, configura `SMTP__Host=smtp.gmail.com`, `SMTP__Port=587`, `SMTP__Username` con la cuenta de Gmail, `SMTP__Password` con una contraseña de aplicación de Google y `APP_PUBLIC_URL` con la URL pública de la aplicación. `SMTP__FromAddress` es opcional; si se omite, se usa la cuenta SMTP. No guardes estas credenciales en Git.
+
+Para probar la recuperación localmente, configura esas mismas variables SMTP en el entorno de la terminal donde arrancas la API y establece `APP_PUBLIC_URL` como `http://127.0.0.1:4200`. Sin la configuración SMTP, la pantalla informa que el envío de correo no está disponible; no muestra ni devuelve tokens de recuperación en la respuesta.
 
 ## Comprobaciones
 

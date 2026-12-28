@@ -31,24 +31,4 @@
 .history-period-summary { margin: 9px 0 4px; color: #718098; font-size: 12px; }
 .history-filter-error { margin: 10px 0; color: #a53d39; font-size: 12px; }
 
-.weekly-goal-card { border: 1px solid #e8edf4; border-radius: 15px; background: #fff; padding: 18px; }
-.weekly-goal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.weekly-goal-heading .eyebrow { margin-bottom: 6px; }
 .goal-icon { color: #3974dd; font-size: 23px; }
-.weekly-goal-values { display: flex; align-items: baseline; gap: 7px; margin-top: 20px; }
-.weekly-goal-values strong { color: #1b2b4a; font-size: 25px; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
-.weekly-goal-values b { margin-left: auto; color: #2857c6; }
-.weekly-goal-track { overflow: hidden; height: 8px; margin-top: 10px; border-radius: 10px; background: #edf1f7; }
-.weekly-goal-track span { display: block; height: 100%; background: #3974dd; }
-.weekly-goal-note { margin: 10px 0 0; color: #718098; font-size: 11px; }
-.weekly-goal-actions { display: flex; gap: 14px; margin-top: 12px; }
-.goal-text-button { width: fit-content; border: 0; background: transparent; padding: 4px 0; color: #2857c6; font: inherit; font-size: 11px; cursor: pointer; }
-.goal-remove { color: #7d8798; }
-.weekly-goal-form { display: grid; gap: 8px; margin-top: 16px; }
-.weekly-goal-form label { color: #33415b; font-size: 11px; font-weight: 650; }
-.weekly-goal-input-row { display: flex; gap: 8px; }
-.weekly-goal-input-row input { width: 100%; min-width: 0; min-height: 42px; border: 1px solid #dce3ee; border-radius: 9px; padding: 9px 10px; font: inherit; }
-.weekly-goal-input-row input:focus { outline: 3px solid rgb(57 116 221 / 15%); border-color: #3974dd; }
-.weekly-goal-input-row .button { flex: 0 0 auto; min-height: 42px; padding-inline: 14px; }
-.weekly-goal-form small { color: #8490a2; font-size: 10px; }
-.goal-setup-button { width: 100%; margin-top: 13px; }

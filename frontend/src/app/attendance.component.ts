@@ -20,12 +20,17 @@ export class AttendanceComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   readonly employeeName = computed(() => this.auth.user()?.name ?? 'equipo');
+  readonly employeeInitials = computed(() => {
+    const words = this.employeeName().trim().split(/\s+/).filter(Boolean);
+    return words.length > 1
+      ? `${words[0][0]}${words[words.length - 1][0]}`.toLocaleUpperCase('es')
+      : (words[0]?.slice(0, 2) ?? 'E').toLocaleUpperCase('es');
+  });
+  readonly profilePhoto = signal<string | null>(this.readProfilePhoto());
+  readonly profilePhotoError = signal('');
   readonly worksites = signal<Worksite[]>([]);
   readonly selectedWorksiteId = signal<number | null>(Number(sessionStorage.getItem('fichappjes.worksiteId')) || null);
   readonly records = signal<AttendanceRecord[]>([]);
-  readonly weeklyGoalHours = signal<number | null>(this.readWeeklyGoal());
-  readonly weeklyGoalEditorOpen = signal(false);
-  readonly weeklyGoalDraft = signal('');
   readonly historyFrom = signal('');
   readonly historyTo = signal('');
   readonly showAllHistory = signal(false);
@@ -65,7 +70,7 @@ export class AttendanceComponent {
   readonly todayWorkedSeconds = computed(() =>
     this.todayRecords().reduce((total, record) => total + this.calculateWorkedSeconds(record), 0),
   );
-  readonly weekWorkedSeconds = computed(() => {
+  readonly weeklyRecords = computed(() => {
     const now = new Date(this.now());
     const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
@@ -75,13 +80,25 @@ export class AttendanceComponent {
       .filter((record) => {
         const clockIn = Date.parse(record.clockIn);
         return clockIn >= weekStart.getTime() && clockIn < weekEnd.getTime();
-      })
-      .reduce((total, record) => total + this.calculateWorkedSeconds(record), 0);
+      });
   });
-  readonly weeklyGoalProgress = computed(() => {
-    const goal = this.weeklyGoalHours();
-    return goal ? Math.min(100, Math.round((this.weekWorkedSeconds() / (goal * 3600)) * 100)) : 0;
-  });
+  readonly weekWorkedSeconds = computed(() =>
+    this.weeklyRecords().reduce((total, record) => total + this.calculateWorkedSeconds(record), 0),
+  );
+  readonly weekBreakSeconds = computed(() =>
+    this.weeklyRecords().reduce((total, record) => {
+      const activeBreak = record.breakStartedAt
+        ? Math.max(0, (this.now() - Date.parse(record.breakStartedAt)) / 1000)
+        : 0;
+      return total + record.breakDurationSeconds + activeBreak;
+    }, 0),
+  );
+  readonly weekWorkDays = computed(() => new Set(
+    this.weeklyRecords().map((record) => new Date(record.clockIn).toDateString()),
+  ).size);
+  readonly weekAverageSeconds = computed(() =>
+    this.weekWorkDays() ? Math.floor(this.weekWorkedSeconds() / this.weekWorkDays()) : 0,
+  );
   readonly todayBreakSeconds = computed(() =>
     this.todayRecords().reduce((total, record) => {
       const activeBreak = record.breakStartedAt
@@ -115,6 +132,59 @@ export class AttendanceComponent {
     this.selectedWorksiteId.set(id);
     if (id) sessionStorage.setItem('fichappjes.worksiteId', String(id));
     else sessionStorage.removeItem('fichappjes.worksiteId');
+  }
+
+  async saveProfilePhoto(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.profilePhotoError.set('');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      this.profilePhotoError.set('Elige una imagen JPG, PNG o WebP.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      this.profilePhotoError.set('La imagen debe pesar menos de 10 MB.');
+      return;
+    }
+
+    let bitmap: ImageBitmap | undefined;
+    try {
+      bitmap = await createImageBitmap(file);
+      if (bitmap.width * bitmap.height > 40_000_000) {
+        this.profilePhotoError.set('La imagen tiene demasiada resolución. Elige otra más pequeña.');
+        return;
+      }
+      const size = 256;
+      const cropSize = Math.min(bitmap.width, bitmap.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Canvas no disponible');
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, size, size);
+      context.drawImage(
+        bitmap,
+        (bitmap.width - cropSize) / 2,
+        (bitmap.height - cropSize) / 2,
+        cropSize,
+        cropSize,
+        0,
+        0,
+        size,
+        size,
+      );
+      const photo = canvas.toDataURL('image/jpeg', 0.84);
+      const key = this.profilePhotoStorageKey();
+      if (!key) return;
+      localStorage.setItem(key, photo);
+      this.profilePhoto.set(photo);
+    } catch {
+      this.profilePhotoError.set('No se pudo guardar la foto. Prueba con otra imagen.');
+    } finally {
+      bitmap?.close();
+    }
   }
 
   loadRecords(): void {
@@ -171,28 +241,6 @@ export class AttendanceComponent {
     this.showAllHistory.set(false);
   }
 
-  openWeeklyGoalEditor(): void {
-    this.weeklyGoalDraft.set(this.weeklyGoalHours()?.toString() ?? '');
-    this.weeklyGoalEditorOpen.set(true);
-  }
-
-  saveWeeklyGoal(): void {
-    const hours = Number(this.weeklyGoalDraft());
-    if (!Number.isFinite(hours) || hours < 1 || hours > 80) return;
-    const rounded = Math.round(hours * 2) / 2;
-    this.weeklyGoalHours.set(rounded);
-    const userId = this.auth.user()?.id;
-    if (userId) localStorage.setItem(`fichappjes.weeklyGoalHours:${userId}`, String(rounded));
-    this.weeklyGoalEditorOpen.set(false);
-  }
-
-  removeWeeklyGoal(): void {
-    const userId = this.auth.user()?.id;
-    if (userId) localStorage.removeItem(`fichappjes.weeklyGoalHours:${userId}`);
-    this.weeklyGoalHours.set(null);
-    this.weeklyGoalEditorOpen.set(false);
-  }
-
   private localDateKey(date: Date): string {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -200,11 +248,20 @@ export class AttendanceComponent {
     return `${year}-${month}-${day}`;
   }
 
-  private readWeeklyGoal(): number | null {
+  private profilePhotoStorageKey(): string | null {
     const userId = this.auth.user()?.id;
-    if (!userId) return null;
-    const stored = Number(localStorage.getItem(`fichappjes.weeklyGoalHours:${userId}`));
-    return Number.isFinite(stored) && stored >= 1 && stored <= 80 ? stored : null;
+    return userId ? `fichappjes.profilePhoto:${userId}` : null;
+  }
+
+  private readProfilePhoto(): string | null {
+    const key = this.profilePhotoStorageKey();
+    if (!key) return null;
+    try {
+      const photo = localStorage.getItem(key);
+      return photo?.startsWith('data:image/jpeg;base64,') ? photo : null;
+    } catch {
+      return null;
+    }
   }
 
   logout(): void {

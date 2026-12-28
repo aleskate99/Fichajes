@@ -1,7 +1,7 @@
 ﻿<main class="page-shell admin-shell">
   <header class="topbar">
     <a class="brand" routerLink="/" aria-label="Reco Duero, inicio">
-      <img class="brand-logo" src="/reco-duero-logo.jpg" alt="Reco Duero Construcciones" />
+      <img class="brand-logo" src="/reco-duero-logo.png" alt="Reco Duero Construcciones" />
     </a>
     <div class="admin-nav"><span>ADMINISTRACIÓN · ZAMORA</span><a class="nav-link" routerLink="/">Mi jornada</a><button type="button" class="text-button" (click)="logout()">Cerrar sesión</button></div>
   </header>
@@ -54,6 +54,16 @@
 
     @if (attendanceError()) { <p class="admin-message admin-error" role="alert">{{ attendanceError() }}</p> }
     <div class="report-results-heading"><strong>{{ attendanceRecords().length }} {{ attendanceRecords().length === 1 ? 'registro' : 'registros' }}</strong>@if (attendanceBusy()) { <span role="status">Actualizando resultados…</span> }</div>
+    @if (workerAttendanceSummary().length) {
+      <section class="worker-hours-summary" aria-label="Horas trabajadas por persona en el periodo">
+        <div class="worker-hours-heading"><strong>Horas por trabajador</strong><span>Tiempo efectivo · HH:MM</span></div>
+        <ul>
+          @for (summary of workerAttendanceSummary(); track summary.employeeName) {
+            <li><span><strong>{{ summary.employeeName }}</strong><small>{{ summary.records }} {{ summary.records === 1 ? 'jornada' : 'jornadas' }}</small></span><b>{{ formatWorkedSeconds(summary.seconds) }}</b></li>
+          }
+        </ul>
+      </section>
+    }
     <div class="attendance-table-wrap">
       <table class="attendance-table">
         <thead><tr><th>Trabajador</th><th>Obra</th><th>Entrada</th><th>Salida</th><th>Pausa</th><th>Tiempo efectivo</th><th>Estado</th></tr></thead>

@@ -1,1 +1,5 @@
 ﻿:host { display: block; }
+.theme-toggle { position: fixed; z-index: 30; right: 22px; bottom: 20px; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 5px 18px rgb(20 30 48 / 16%); font-size: 22px; cursor: pointer; transition: transform .18s ease, background .18s ease, color .18s ease; }
+.theme-toggle:hover { transform: translateY(-2px); }
+.theme-toggle:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+@media (max-width: 480px) { .theme-toggle { right: 14px; bottom: 14px; width: 40px; height: 40px; } }

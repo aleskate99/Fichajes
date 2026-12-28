@@ -31,6 +31,16 @@ export class AdminComponent {
   readonly attendanceWorksiteId = signal('');
   readonly attendanceBusy = signal(false);
   readonly attendanceError = signal('');
+  readonly workerAttendanceSummary = computed(() => {
+    const totals = new Map<string, { employeeName: string; seconds: number; records: number }>();
+    for (const record of this.attendanceRecords()) {
+      const current = totals.get(record.employeeId) ?? { employeeName: record.employeeName, seconds: 0, records: 0 };
+      current.seconds += this.workedSeconds(record);
+      current.records += 1;
+      totals.set(record.employeeId, current);
+    }
+    return [...totals.values()].sort((a, b) => b.seconds - a.seconds || a.employeeName.localeCompare(b.employeeName, 'es'));
+  });
   readonly workerSearch = signal('');
   readonly activeWorkers = computed(() => this.workers().filter((worker) => worker.isActive).length);
   readonly workersOnBreak = computed(() => this.currentAttendance().filter((record) => !!record.breakStartedAt).length);
@@ -117,15 +127,22 @@ export class AdminComponent {
   }
 
   workedTime(record: AttendanceRecord): string {
+    return this.formatWorkedSeconds(this.workedSeconds(record));
+  }
+
+  formatWorkedSeconds(seconds: number): string {
+    const hours = Math.floor(seconds / 3600).toString().padStart(2, '0');
+    const minutes = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0');
+    return `${hours}:${minutes}`;
+  }
+
+  private workedSeconds(record: AttendanceRecord): number {
     const end = record.clockOut ? Date.parse(record.clockOut) : Date.now();
     const activeBreak = record.breakStartedAt && !record.clockOut
       ? Math.max(0, (end - Date.parse(record.breakStartedAt)) / 1000)
       : 0;
-    const seconds = Math.max(0, Math.floor((end - Date.parse(record.clockIn)) / 1000
+    return Math.max(0, Math.floor((end - Date.parse(record.clockIn)) / 1000
       - record.breakDurationSeconds - activeBreak));
-    const hours = Math.floor(seconds / 3600).toString().padStart(2, '0');
-    const minutes = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0');
-    return `${hours}:${minutes}`;
   }
 
   attendanceStatus(record: AttendanceRecord): string {

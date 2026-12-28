@@ -35,7 +35,9 @@ export class PasswordResetComponent {
       },
       error: (error: HttpErrorResponse) => {
         this.busy.set(false);
-        this.error.set(error.error?.detail ?? error.error?.message ?? 'No se pudo solicitar el restablecimiento.');
+        this.error.set(error.status === 503
+          ? 'El envío de correos no está configurado. Contacta con el administrador de la aplicación.'
+          : error.error?.detail ?? error.error?.message ?? 'No se pudo solicitar el restablecimiento. Inténtalo de nuevo más tarde.');
       },
     });
   }
@@ -53,7 +55,7 @@ export class PasswordResetComponent {
       },
       error: (error: HttpErrorResponse) => {
         this.busy.set(false);
-        this.error.set(error.error?.message ?? 'No se pudo restablecer la contraseña.');
+        this.error.set(error.error?.message ?? 'No se pudo restablecer la contraseña. Comprueba el enlace e inténtalo de nuevo.');
       },
     });
   }

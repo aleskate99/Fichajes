@@ -11,6 +11,13 @@
 .report-submit { min-height: 43px; padding-inline: 18px; }
 .report-results-heading { display: flex; justify-content: space-between; margin: 0 0 9px; color: #53627a; font-size: 11px; }
 .report-results-heading span { color: #79869a; }
+.worker-hours-summary { margin: 0 0 14px; padding: 12px; border: 1px solid #e8edf4; border-radius: 10px; background: #fbfcfe; }
+.worker-hours-heading, .worker-hours-summary li { display: flex; justify-content: space-between; gap: 12px; }
+.worker-hours-heading { color: #34425c; font-size: 11px; }
+.worker-hours-heading span, .worker-hours-summary li small { color: #8490a2; }
+.worker-hours-summary ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.worker-hours-summary li { align-items: center; border: 1px solid #edf0f5; border-radius: 8px; background: #fff; padding: 9px; }
+.worker-hours-summary li > span { display: grid; gap: 3px; }
 .attendance-table-wrap { overflow-x: auto; border: 1px solid #edf0f5; border-radius: 10px; }
 .attendance-table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
 .attendance-table th { background: #f7f9fc; padding: 11px 12px; color: #68768e; font-size: 10px; font-weight: 700; }
