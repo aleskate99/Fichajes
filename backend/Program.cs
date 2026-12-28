@@ -580,12 +580,10 @@ admin.MapPut("/workers/{id}/active", async (
 var attendance = app.MapGroup("/api/attendance").RequireAuthorization();
 attendance.MapGet("", async (ClaimsPrincipal principal, AppDbContext database) =>
 {
+    var employeeId = principal.FindFirstValue("sub");
+    if (employeeId is null) return Results.Unauthorized();
     IQueryable<AttendanceRecord> query = database.AttendanceRecords.AsNoTracking().Include(record => record.Worksite);
-    if (!principal.IsInRole("Admin"))
-    {
-        var employeeId = principal.FindFirstValue("sub");
-        query = query.Where(record => record.EmployeeId == employeeId);
-    }
+    query = query.Where(record => record.EmployeeId == employeeId);
 
     var records = await query.OrderByDescending(record => record.ClockIn).Take(250)
         .Select(record => new AttendanceResponse(
@@ -612,7 +610,7 @@ attendance.MapGet("/change-requests", async (ClaimsPrincipal principal, AppDbCon
         .Take(100)
         .ToListAsync();
     return Results.Ok(requests.Select(ToChangeRequestResponse));
-}).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
+}).RequireAuthorization(policy => policy.RequireRole("Trabajador", "Admin"));
 
 attendance.MapPost("/change-requests", async (
     AttendanceChangeCreateRequest request,
@@ -676,7 +674,7 @@ attendance.MapPost("/change-requests", async (
     database.AttendanceChangeRequests.Add(change);
     await database.SaveChangesAsync();
     return Results.Created($"/api/attendance/change-requests/{change.Id}", ToChangeRequestResponse(change));
-}).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
+}).RequireAuthorization(policy => policy.RequireRole("Trabajador", "Admin"));
 
 attendance.MapPost("/clock-in", async (
     ClockInRequest request,
@@ -716,7 +714,7 @@ attendance.MapPost("/clock-in", async (
     return Results.Created($"/api/attendance/{record.Id}",
         new AttendanceResponse(record.Id, record.EmployeeId, record.EmployeeName, worksite.Name, worksite.Id,
             record.ClockIn, record.ClockOut, record.BreakStartedAt, record.BreakDurationSeconds));
-}).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
+}).RequireAuthorization(policy => policy.RequireRole("Trabajador", "Admin"));
 
 attendance.MapPost("/clock-out", async (ClaimsPrincipal principal, AppDbContext database) =>
 {
@@ -732,7 +730,7 @@ attendance.MapPost("/clock-out", async (ClaimsPrincipal principal, AppDbContext 
     record.ClockOut = now;
     await database.SaveChangesAsync();
     return Results.Ok(await ToResponseAsync(record, database));
-}).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
+}).RequireAuthorization(policy => policy.RequireRole("Trabajador", "Admin"));
 
 attendance.MapPost("/break-start", async (ClaimsPrincipal principal, AppDbContext database) =>
 {
@@ -743,7 +741,7 @@ attendance.MapPost("/break-start", async (ClaimsPrincipal principal, AppDbContex
     record.BreakStartedAt = DateTime.UtcNow;
     await database.SaveChangesAsync();
     return Results.Ok(await ToResponseAsync(record, database));
-}).RequireAuthorization(policy => policy.RequireRole("Trabajador"));
+}).RequireAuthorization(policy => policy.RequireRole("Trabajador", "Admin"));
 
 attendance.MapPost("/break-end", async (ClaimsPrincipal principal, AppDbContext database) =>
 {

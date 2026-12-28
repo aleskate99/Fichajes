@@ -534,6 +534,10 @@ export class AttendanceComponent {
       void this.router.navigateByUrl('/login');
       return;
     }
+    if (error.status === 403) {
+      this.error.set('Tu cuenta no tiene permisos para realizar esta acción.');
+      return;
+    }
     this.error.set(error.error?.message ?? 'No se pudo conectar con el servicio. Comprueba que la API esté iniciada.');
   }
 }
